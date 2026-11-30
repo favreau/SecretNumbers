@@ -1,12 +1,15 @@
 # Secret Numbers
 
-Deux mini-jeux HTML standalone, déployés sur **GitHub Pages à chaque push sur `main`**.
+Treize mini-jeux HTML standalone, déployés sur **GitHub Pages à chaque push sur `main`**.
 
 | Jeu | Chemin |
 | --- | --- |
 | Hub | `/` |
 | Secret Numbers (fractales 360°) | `/secretnumbers/` |
 | Flappy Hamster (runner) | `/flappyhamster/` |
+| Les horloges du trou noir (simulation) | `/horlogesdutrounoir/` |
+| Construis ton atome (science) | `/construistonatome/` |
+| La particule relativiste (simulation) | `/particulerelativiste/` |
 
 ## URLs
 
@@ -15,6 +18,9 @@ Après le premier déploiement :
 - `https://favreau.github.io/SecretNumbers/`
 - `https://favreau.github.io/SecretNumbers/secretnumbers/`
 - `https://favreau.github.io/SecretNumbers/flappyhamster/`
+- `https://favreau.github.io/SecretNumbers/horlogesdutrounoir/`
+- `https://favreau.github.io/SecretNumbers/construistonatome/`
+- `https://favreau.github.io/SecretNumbers/particulerelativiste/`
 
 ## Déploiement
 

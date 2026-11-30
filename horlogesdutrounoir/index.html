@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lia et les horloges du trou noir</title>
+<style>
+  :root{
+    --panel:rgba(12,16,30,.72); --line:rgba(120,140,200,.22);
+    --ink:#ece6d6; --muted:#9aa0bd;
+    --ship:#7fd1ff; --earth:#ffb454; --warn:#ff7a66;
+    padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box}
+  html,body{background:#03040a}
+  body{margin:0;color:var(--ink);font-family:Georgia,"Iowan Old Style","Times New Roman",serif;padding:18px;line-height:1.5;min-height:100vh}
+  #bg{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+  h1{font-size:1.6rem;font-weight:700;margin:0 0 4px;letter-spacing:-.01em;text-shadow:0 2px 18px rgba(0,0,0,.6)}
+  .intro{color:var(--muted);margin:0 0 14px;max-width:62ch}
+  .mono{font-family:ui-monospace,Menlo,Consolas,monospace}
+  canvas.scene{display:block;width:100%;max-width:720px;aspect-ratio:720/340;background:radial-gradient(ellipse at 20% 50%,rgba(21,32,58,.85),rgba(7,9,16,.9) 70%);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(4px)}
+  .small{font-size:.84rem;color:var(--muted)}
+  .clocks{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:720px;margin-top:12px}
+  .clock{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;backdrop-filter:blur(6px)}
+  .clock .txt{flex:1;min-width:0}
+  .clock h2{font-size:.95rem;font-weight:700;margin:0 0 4px}
+  .clock.ship h2{color:var(--ship)} .clock.earth h2{color:var(--earth)}
+  .digits{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.7rem;font-variant-numeric:tabular-nums}
+  canvas.human{width:84px;height:106px;flex:none}
+  .panel{max-width:720px;margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;backdrop-filter:blur(6px)}
+  .slider-wrap{max-width:720px;margin-top:12px}
+  input[type=range]{width:100%;accent-color:var(--ship);margin:6px 0 2px}
+  .lia{margin-top:6px;min-height:3.2em;font-style:italic;font-size:1.02rem;max-width:62ch}
+  .lia b{font-style:normal;color:var(--earth)}
+  .formula{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9rem;color:var(--muted);margin-top:8px}
+  details{max-width:720px;margin-top:12px;color:var(--muted);font-size:.92rem}
+  summary{cursor:pointer;color:var(--ink)}
+  .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--warn),var(--ship));transition:width .1s linear}
+  .end{margin-top:12px;display:none}
+  .end.show{display:block}
+  button{font:inherit;font-size:1rem;color:var(--ink);background:rgba(45,91,214,.25);border:1px solid var(--ship);border-radius:10px;padding:10px 16px;cursor:pointer;touch-action:manipulation}
+  button:hover{background:rgba(45,91,214,.45)}
+  button:active{transform:scale(.97)}
+  #sound{cursor:pointer;user-select:none}
+  @media (max-width:600px){
+    body{padding:12px}
+    h1{font-size:1.3rem}
+    .intro{font-size:.92rem}
+    .clocks{grid-template-columns:1fr;gap:10px}
+    .clock{padding:10px 12px}
+    .digits{font-size:1.4rem}
+    canvas.human{width:70px;height:88px}
+    .panel{padding:12px}
+    .lia{font-size:.98rem}
+    .formula{font-size:.78rem;overflow-wrap:anywhere}
+    details{font-size:.88rem}
+    .slider-wrap{margin-top:10px}
+    input[type=range]{height:28px}
+  }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+
+<h1>Les horloges du trou noir</h1>
+<p class="intro">Ton vaisseau tourne autour du trou noir avec une horloge de bord, qui tourne normalement pour toi. Une horloge globale, loin de là, enregistre ce qui se passe vraiment. Plus tu t'approches de la gravité, plus l'écart se creuse.</p>
+
+<canvas id="scene" class="scene" width="720" height="340" aria-label="Schéma du vaisseau près du trou noir"></canvas>
+
+<div class="slider-wrap">
+  <label class="small" for="rng">Distance du vaisseau : <span class="mono" id="rOut"></span> rayons de Schwarzschild</label>
+  <input type="range" id="rng" min="1.02" max="9" step="0.01" value="3">
+</div>
+
+<div class="clocks">
+  <div class="clock ship">
+    <canvas class="human" id="hShip" width="168" height="212" aria-label="Astronaute à bord"></canvas>
+    <div class="txt">
+      <h2>À bord du vaisseau</h2>
+      <div class="digits" id="tauOut">0.0 ans</div>
+      <div class="small">son âge, vu de l'intérieur</div>
+    </div>
+  </div>
+  <div class="clock earth">
+    <canvas class="human" id="hEarth" width="168" height="212" aria-label="Le même humain, resté sur Terre"></canvas>
+    <div class="txt">
+      <h2>Horloge globale (Terre)</h2>
+      <div class="digits" id="tOut">0.0 ans</div>
+      <div class="small">son âge, vu depuis la Terre</div>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="small mono" id="ratioOut"></div>
+  <div class="bar"><i id="ratioBar"></i></div>
+  <div class="lia" id="lia"></div>
+  <div class="formula">dτ/dt = √(1 − rₛ/r) &nbsp;·&nbsp; τ : âge à bord &nbsp;·&nbsp; t : âge vu de la Terre</div>
+  <div class="small" id="sound">🔇 Touche la page pour activer le son (touche de nouveau pour le couper)</div>
+</div>
+
+<div class="end panel" id="endBox">
+  <div class="lia" id="endMsg"></div>
+  <button id="restart">Recommencer</button>
+</div>
+
+<details>
+  <summary>Comment lire ça ?</summary>
+  <p>L'astronaute ne sent rien : il vieillit au rythme habituel pour lui. Mais vu de la Terre, son vieillissement s'étire. Chaque année à bord correspond à plus d'une année sur Terre. Près de l'horizon, le rapport tend vers zéro : il vieillit presque plus, pendant que le reste de l'univers prend de l'avance.</p>
+  <p>Les petits points jaunes sont les signaux envoyés à chaque année de bord. Ils arrivent plus espacés sur Terre. Le son grave qui tourne en fond baisse quand la gravité se renforce : c'est le temps qui ralentit.</p>
+</details>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+
+  // ---------- Fond : champ d'étoiles, disque d'accrétion, anneau d'Einstein, équations ----------
+  const bg = $('bg'), bctx = bg.getContext('2d');
+  function drawBg(){
+    const w = innerWidth, h = innerHeight, d = devicePixelRatio || 1;
+    bg.width = w*d; bg.height = h*d; bctx.setTransform(d,0,0,d,0,0);
+    const g = bctx.createRadialGradient(w*.3,h*.4,0,w*.3,h*.4,Math.max(w,h));
+    g.addColorStop(0,'#1a1f3d'); g.addColorStop(.5,'#0b0e1c'); g.addColorStop(1,'#03040a');
+    bctx.fillStyle = g; bctx.fillRect(0,0,w,h);
+    let seed = 7; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+    for (let i=0;i<280;i++){
+      bctx.fillStyle = `rgba(230,236,255,${0.2+rnd()*0.7})`;
+      bctx.beginPath(); bctx.arc(rnd()*w, rnd()*h, rnd()*1.3+0.2, 0, Math.PI*2); bctx.fill();
+    }
+    const bx = w*0.82, by = h*0.22, R = Math.min(w,h)*0.5;
+    bctx.save(); bctx.translate(bx,by); bctx.rotate(-0.35); bctx.scale(1,0.28);
+    const disk = bctx.createRadialGradient(0,0,R*0.35,0,0,R);
+    disk.addColorStop(0,'rgba(255,220,150,0)'); disk.addColorStop(.45,'rgba(255,180,84,.35)');
+    disk.addColorStop(.7,'rgba(255,120,60,.18)'); disk.addColorStop(1,'rgba(255,120,60,0)');
+    bctx.fillStyle = disk; bctx.beginPath(); bctx.arc(0,0,R,0,Math.PI*2); bctx.fill(); bctx.restore();
+    bctx.fillStyle = '#000'; bctx.beginPath(); bctx.arc(bx,by,R*0.2,0,Math.PI*2); bctx.fill();
+    bctx.strokeStyle = 'rgba(255,200,120,.14)'; bctx.lineWidth = R*0.03;
+    bctx.beginPath(); bctx.arc(bx,by,R*0.22,0,Math.PI*2); bctx.stroke();
+    bctx.fillStyle = 'rgba(180,195,240,.10)'; bctx.font = `${Math.max(14,w/60)}px Georgia, serif`;
+    const eqs = ['E = mc²','dτ/dt = √(1 − rₛ/r)','Δt = γ Δτ','rₛ = 2GM/c²','ds² = −(1 − rₛ/r)c²dt² + …'];
+    eqs.forEach((e,i) => bctx.fillText(e, w*(0.05+0.17*(i%3)), h*(0.2+0.2*i) + (i%2)*24));
+  }
+  drawBg(); addEventListener('resize', drawBg);
+
+  // ---------- Simulation ----------
+  const cvs = $('scene'), ctx = cvs.getContext('2d');
+  const W = 720, H = 340, DPR = devicePixelRatio || 1;
+  cvs.width = W*DPR; cvs.height = H*DPR; ctx.setTransform(DPR,0,0,DPR,0,0);
+
+  const RS = 1, CX = 110, CY = H/2, SCALE = 24, OBS_X = 650;
+  const DELAY = 2.0, START_AGE = 0, MAX_AGE = 100, YEARS_PER_SEC = 1.5;
+
+  const rng = $('rng'), rOut = $('rOut'), tauOut = $('tauOut'), tOut = $('tOut');
+  const ratioOut = $('ratioOut'), ratioBar = $('ratioBar'), lia = $('lia');
+  const hShip = $('hShip').getContext('2d'), hEarth = $('hEarth').getContext('2d');
+  const HW = 168, HH = 212;
+
+  let r = 3, tau = 0, t = 0, done = false;
+  let nextPulse = 1, pulses = [];
+  let liaTimer = 0, liaCache = '';
+  let lastShipY = 0, lastEarthY = 0;
+
+  const factor = rr => Math.sqrt(Math.max(0, 1 - RS/rr));
+  const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const shipAge = () => Math.min(MAX_AGE, START_AGE + tau);
+  const earthAge = () => Math.min(MAX_AGE, START_AGE + t);
+
+  function liaSays(){
+    if (done) return `Fin du voyage à ${MAX_AGE} ans. À bord, tu as vécu <b>${shipAge().toFixed(1)} ans</b>. Sur Terre, <b>${earthAge().toFixed(1)} ans</b>. Tu voulais la jeunesse éternelle : tu l'as eue, à crédit.`;
+    if (r < 1.15) return `Tu frôles l'horizon. Tu vieillis à peine pendant que le reste de l'univers prend de l'avance. <b>Ça ne te rend pas plus malin pour autant.</b>`;
+    if (r < 1.6)  return `Pour toi, ${tau.toFixed(1)} ans ont passé. Sur Terre : <b>${t.toFixed(1)} ans</b>. Tu viens de découvrir qu'on peut gagner du temps. Ne sois pas fier, les satellites GPS le font aussi.`;
+    if (r < 3)    return `Tu vieillis un peu moins vite que la Terre. Écart actuel : <b>${(t-tau).toFixed(1)} ans</b>. Les satellites GPS font pareil, et ils ne s'en vantent pas.`;
+    if (r < 6)    return `Tu es presque raisonnable. Ton âge et celui de la Terre restent quasiment les mêmes.`;
+    return `Tu es si loin que ton âge et celui de la Terre se disputent à peine. Aucun talent pour l'aventure.`;
+  }
+
+  function emitAndReceive(){
+    while (tau >= nextPulse){ pulses.push({ te: t }); nextPulse++; }
+    pulses = pulses.filter(p => t - p.te < DELAY);
+  }
+
+  function update(dt){
+    if (done) return;
+    const f = factor(r), dtG = dt*YEARS_PER_SEC;
+    t += dtG; tau += dtG*f;
+    emitAndReceive();
+    if (tau >= MAX_AGE || t >= MAX_AGE){ done = true; endGame(); }
+  }
+
+  // ---------- Humain : bébé → adulte → senior ----------
+  function mix(a, b, k){
+    const pa = hex(a), pb = hex(b);
+    const m = pa.map((v,i) => Math.round(v + (pb[i]-v)*k));
+    return `rgb(${m[0]},${m[1]},${m[2]})`;
+  }
+  function hex(h){ return [1,3,5].map(i => parseInt(h.substr(i,2),16)); }
+
+  function drawHuman(c, age){
+    c.clearRect(0,0,HW,HH);
+    const ink = css('--ink'), skin = '#e7bf98', hairDark = '#3a2a1e', hairGrey = '#d9dbe0';
+    const grow = clamp(age/18, 0, 1);
+    const s = 0.42 + 0.58*grow;
+    const headR = 22 - 6*grow;
+    const gray = clamp((age-35)/40, 0, 1);
+    const stoop = clamp((age-55)/35, 0, 1)*14;
+    const baseX = 84, baseY = 190;
+    const sh = [baseX + stoop*0.5*s, baseY - 100*s];
+    const hp = [baseX, baseY - 62*s];
+    const hc = [baseX + stoop*0.6*s, baseY - 100*s - headR - 4];
+    const hair = mix(hairDark, hairGrey, gray);
+
+    c.lineWidth = 3; c.lineCap = 'round'; c.strokeStyle = ink;
+    c.beginPath();
+    c.moveTo(hp[0],hp[1]); c.lineTo(hp[0]-10*s, baseY);
+    c.moveTo(hp[0],hp[1]); c.lineTo(hp[0]+10*s, baseY);
+    c.stroke();
+    c.beginPath(); c.moveTo(sh[0],sh[1]); c.lineTo(hp[0],hp[1]); c.stroke();
+    c.beginPath();
+    c.moveTo(sh[0],sh[1]); c.lineTo(sh[0]-12*s, sh[1]+30*s);
+    c.moveTo(sh[0],sh[1]); c.lineTo(sh[0]+12*s, sh[1]+30*s);
+    c.stroke();
+    if (age >= 75){
+      const hx = sh[0] + 14*s;
+      c.beginPath(); c.moveTo(hx, sh[1]+30*s); c.lineTo(hx-2, baseY); c.stroke();
+    }
+    c.fillStyle = skin;
+    c.beginPath(); c.arc(hc[0],hc[1],headR,0,Math.PI*2); c.fill(); c.stroke();
+    c.fillStyle = hair;
+    c.beginPath(); c.arc(hc[0],hc[1]-2,headR,Math.PI*1.05,Math.PI*1.95); c.closePath(); c.fill();
+    c.fillStyle = ink;
+    c.beginPath(); c.arc(hc[0]+headR*0.35, hc[1]+2, 1.8, 0, Math.PI*2); c.fill();
+    if (age > 45){
+      c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(hc[0], hc[1]+headR*0.5);
+      c.quadraticCurveTo(hc[0]+headR*0.3, hc[1]+headR*0.65, hc[0]+headR*0.6, hc[1]+headR*0.45); c.stroke();
+      c.strokeStyle = ink; c.lineWidth = 3;
+    }
+    c.fillStyle = ink; c.font = '12px ui-monospace, Menlo, monospace'; c.textAlign = 'center';
+    c.fillText(Math.floor(age) + ' ans', baseX, 206);
+    c.textAlign = 'start';
+  }
+
+  // ---------- Dessin de la scène ----------
+  function drawGrid(){
+    ctx.save(); ctx.setLineDash([3,6]);
+    ctx.strokeStyle = 'rgba(140,150,190,.22)'; ctx.fillStyle = 'rgba(140,150,190,.6)';
+    ctx.font = '11px ui-monospace, Menlo, monospace';
+    for (const k of [2,4,6,8]){
+      ctx.beginPath(); ctx.arc(CX,CY,k*SCALE,0,Math.PI*2); ctx.stroke();
+      ctx.fillText(k+' rₛ', CX+k*SCALE+4, CY-6);
+    }
+    ctx.restore();
+  }
+  // ---------- Animation : disque d'accrétion en rotation (képlérien) ----------
+  const N = 110;
+  const diskP = [];
+  let seedA = 3;
+  const rA = () => (seedA = (seedA*16807) % 2147483647) / 2147483647;
+  for (let i=0;i<N;i++) diskP.push({ rad: 1.6 + Math.pow(rA(),1.6)*3.2, ang: rA()*Math.PI*2, sz: 0.6 + rA()*1.6 });
+  let spin = 0;                       // temps réel écoulé (s), pour les animations
+  const TILT = 0.3, ROT = -0.12;      // inclinaison du disque
+  function stepDisk(dt){
+    spin += dt;
+    // plus on est près du trou noir, plus on tourne vite (loi de Kepler)
+    for (const p of diskP) p.ang += dt * 3.2 * Math.pow(p.rad, -1.5);
+  }
+  function diskPoint(p){
+    const x = Math.cos(p.ang)*p.rad*SCALE, y = Math.sin(p.ang)*p.rad*SCALE*TILT;
+    const cr = Math.cos(ROT), sr = Math.sin(ROT);
+    return [CX + x*cr - y*sr, CY + x*sr + y*cr, Math.sin(p.ang)];
+  }
+  function heatColor(h){
+    return `rgb(255,${Math.round(150 + 90*h)},${Math.round(70 + 150*h*h)})`;
+  }
+  function drawDisk(front){
+    for (const p of diskP){
+      const [x,y,depth] = diskPoint(p);
+      if ((depth > 0) !== front) continue;
+      const heat = clamp(1 - (p.rad-1.6)/3.2, 0, 1);
+      ctx.globalAlpha = 0.35 + 0.6*heat;
+      ctx.fillStyle = heatColor(heat);
+      ctx.beginPath(); ctx.arc(x, y, p.sz*(0.6+0.6*heat), 0, Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawHole(){
+    const pulse = 0.5 + 0.5*Math.sin(spin*1.6);
+    const g = ctx.createRadialGradient(CX,CY,RS*SCALE*0.9,CX,CY,RS*SCALE*(3.2+0.4*pulse));
+    g.addColorStop(0,`rgba(255,180,84,${0.25+0.15*pulse})`); g.addColorStop(1,'rgba(255,180,84,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(CX,CY,RS*SCALE*3.6,0,Math.PI*2); ctx.fill();
+    // anneau de photons qui palpite (effet de lentille)
+    ctx.strokeStyle = `rgba(255,220,160,${0.25+0.35*pulse})`; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(CX,CY,1.5*RS*SCALE,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(CX,CY,RS*SCALE,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,180,84,.8)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(CX,CY,RS*SCALE,0,Math.PI*2); ctx.stroke(); ctx.lineWidth = 1;
+  }
+  function drawShip(){
+    const x = CX + r*SCALE, y = CY + Math.sin(spin*2.2)*2.5;
+    ctx.save(); ctx.translate(x,y); ctx.rotate(-Math.PI/2);
+    ctx.fillStyle = css('--ship');
+    ctx.beginPath(); ctx.moveTo(0,-9); ctx.lineTo(6,7); ctx.lineTo(0,3); ctx.lineTo(-6,7); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.font = '11px ui-monospace, Menlo, monospace'; ctx.textAlign = 'center';
+    ctx.fillStyle = css('--ship');
+    ctx.fillText(shipAge().toFixed(1)+' ans', x, y-16);
+    ctx.textAlign = 'start';
+  }
+  function drawObserver(){
+    ctx.fillStyle = css('--earth');
+    ctx.beginPath(); ctx.arc(OBS_X,CY,12,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,180,84,.3)'; ctx.beginPath(); ctx.arc(OBS_X,CY,20,0,Math.PI*2); ctx.stroke();
+    ctx.font = '11px ui-monospace, Menlo, monospace'; ctx.textAlign = 'center';
+    ctx.fillText(earthAge().toFixed(1)+' ans', OBS_X, CY+38);
+    ctx.textAlign = 'start';
+  }
+  function drawSignals(){
+    const sx = CX + r*SCALE;
+    ctx.fillStyle = css('--earth');
+    for (const p of pulses){
+      const k = (t - p.te)/DELAY;
+      ctx.beginPath(); ctx.arc(sx + (OBS_X-sx)*k, CY, 2.6, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.save(); ctx.setLineDash([2,5]); ctx.strokeStyle='rgba(140,150,190,.25)';
+    ctx.beginPath(); ctx.moveTo(sx+10,CY); ctx.lineTo(OBS_X-22,CY); ctx.stroke(); ctx.restore();
+  }
+  function render(){
+    ctx.clearRect(0,0,W,H);
+    drawGrid(); drawSignals(); drawDisk(false); drawHole(); drawDisk(true); drawShip(); drawObserver();
+  }
+
+  // ---------- Son : tics d'années, bourdon de gravité ----------
+  let ac = null, master = null, hum = null, humGain = null, muted = false;
+  function audioInit(){
+    if (ac){ if (ac.state === 'suspended') ac.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ac = new AC();
+    master = ac.createGain(); master.gain.value = 0.5; master.connect(ac.destination);
+    hum = ac.createOscillator(); hum.type = 'sawtooth'; hum.frequency.value = 80;
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300;
+    humGain = ac.createGain(); humGain.gain.value = 0.0;
+    hum.connect(lp); lp.connect(humGain); humGain.connect(master); hum.start();
+    humGain.gain.setTargetAtTime(0.025, ac.currentTime, 0.5);
+    $('sound').textContent = '🔊 Son activé (clique ici pour couper)';
+  }
+  function tone(freq, dur, type, vol){
+    if (!ac || muted) return;
+    const o = ac.createOscillator(), g = ac.createGain(), now = ac.currentTime;
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(vol, now+0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, now+dur);
+    o.connect(g); g.connect(master); o.start(now); o.stop(now+dur+0.05);
+  }
+  function setMute(m){
+    muted = m;
+    if (master) master.gain.setTargetAtTime(m ? 0 : 0.5, ac.currentTime, 0.05);
+    $('sound').textContent = m ? '🔇 Son coupé (clique pour le rétablir)' : '🔊 Son activé (clique ici pour couper)';
+  }
+  function updateSound(){
+    if (!ac) return;
+    const f = factor(r);
+    hum.frequency.setTargetAtTime(40 + 120*f, ac.currentTime, 0.2);
+    const sy = Math.floor(tau), ey = Math.floor(t);
+    if (!done){
+      if (sy > lastShipY){ lastShipY = sy; tone(1320, 0.12, 'sine', 0.12); }   // tic à bord
+      if (ey > lastEarthY){ lastEarthY = ey; tone(330, 0.18, 'triangle', 0.10); } // tac sur Terre
+    }
+  }
+  $('sound').addEventListener('click', () => { if (!ac) audioInit(); else setMute(!muted); });
+  addEventListener('pointerdown', audioInit, { once: false });
+
+  // ---------- Affichage ----------
+  function updateText(){
+    const f = factor(r);
+    rOut.textContent = r.toFixed(2);
+    tauOut.textContent = shipAge().toFixed(1) + ' ans';
+    tOut.textContent = earthAge().toFixed(1) + ' ans';
+    ratioOut.textContent = `1 an à bord = ${(1/f).toFixed(2)} an(s) sur Terre · rapport ${f.toFixed(3)}`;
+    ratioBar.style.width = (f*100).toFixed(1) + '%';
+    drawHuman(hShip, shipAge());
+    drawHuman(hEarth, earthAge());
+    const now = performance.now();
+    const msg = liaSays();
+    if (msg !== liaCache || now - liaTimer > 4000){
+      liaCache = msg; liaTimer = now; lia.innerHTML = msg;
+    }
+  }
+
+  function endGame(){
+    $('endMsg').innerHTML = liaSays();
+    $('endBox').classList.add('show');
+    liaCache = '';
+  }
+  $('restart').addEventListener('click', () => {
+    r = parseFloat(rng.value);
+    tau = 0; t = 0; done = false;
+    nextPulse = 1; pulses = [];
+    lastShipY = 0; lastEarthY = 0;
+    $('endBox').classList.remove('show');
+    liaCache = '';
+  });
+
+  rng.addEventListener('input', () => { r = parseFloat(rng.value); if (ac && ac.state === 'suspended') ac.resume(); });
+
+  let last = performance.now();
+  function frame(now){
+    const dt = Math.min(0.1, (now-last)/1000);
+    last = now;
+    update(dt);
+    stepDisk(dt);
+    render();
+    updateSound();
+    updateText();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

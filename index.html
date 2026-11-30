@@ -78,6 +78,20 @@
     .star.a { top:43px;left:24%; }.star.b { top:75px;right:23%;font-size:12px; }
     /* Missing object: bright little picture puzzle */
     .missing { background:linear-gradient(145deg,#222043,#302756); }
+    .blackhole { background:radial-gradient(ellipse at 54% 52%,#d87525 0,#562541 17%,#171429 42%,#080a12 78%); }
+    .blackhole:before { content:""; position:absolute; width:110px;height:44px;border:5px solid #ffc16a;border-left-color:#ff7e6e;border-right-color:#ad70ff;border-radius:50%;transform:rotate(-22deg);box-shadow:0 0 18px #ff9a4e99; }
+    .blackhole:after { content:""; position:absolute;width:35px;height:35px;border-radius:50%;background:#03040a;box-shadow:0 0 0 5px #f9a64a33,0 0 25px 9px #ff9c4a77; }
+    .clock-orbit { position:absolute;z-index:1;right:25%;top:26%;width:13px;height:13px;border-radius:50%;background:#9fe9ff;box-shadow:0 0 13px #73d9ff; }
+    .atom { background:radial-gradient(ellipse at 50% 52%,#263f78,#11152b 68%,#090a13); }
+    .atom-orbit { position:absolute;width:115px;height:47px;border:1px solid #75cfffaa;border-radius:50%;box-shadow:0 0 12px #48aaff33; }
+    .atom-orbit.a { transform:rotate(0deg); }.atom-orbit.b { transform:rotate(60deg); }.atom-orbit.c { transform:rotate(-60deg); }
+    .atom-nucleus { position:absolute;width:17px;height:17px;border-radius:50%;background:#ffd36c;box-shadow:0 0 20px 7px #ff9c4c99; }
+    .atom-electron { position:absolute;width:8px;height:8px;border-radius:50%;background:#8be7ff;box-shadow:0 0 11px #72dfff; }
+    .atom-electron.a { transform:translate(0,-23px); }.atom-electron.b { transform:translate(20px,11px); }.atom-electron.c { transform:translate(-20px,11px); }
+    .particle { background:radial-gradient(ellipse at 50% 52%,#143c3d,#101626 58%,#090a13); }
+    .particle:before,.particle:after { content:"";position:absolute;width:145px;height:56px;border:1px solid #8be8ce77;border-radius:50%;transform:rotate(32deg);box-shadow:0 0 18px #69e1c333; }
+    .particle:after { transform:rotate(-32deg);border-color:#ffbd6577; }
+    .particle-dot { position:relative;z-index:1;width:17px;height:17px;border-radius:50%;background:#a7ffe1;box-shadow:0 0 20px 8px #58e5bb88; }
     /* Météo Quest: sunny sky and live conditions */
     .weather { background:linear-gradient(#345c68,#85bdad 70%,#c5d78b); }
     .weather-sun { position:absolute; top:37px; left:calc(50% - 31px); width:62px;height:62px;border-radius:50%;background:#eaff9c;box-shadow:0 0 35px 12px #eaff9c77; }
@@ -98,7 +112,7 @@
       <div><div class="eyebrow">La petite salle d’arcade</div><h1>Secret <span>Numbers</span></h1></div>
       <p class="intro">Des mini-jeux faits avec mes jeunes neveux et nièces. Choisis une carte et c’est parti !</p>
     </header>
-    <div class="toolbar"><span>À explorer</span><b>10 jeux&nbsp; · &nbsp;100% plaisir</b></div>
+    <div class="toolbar"><span>À explorer</span><b>13 jeux&nbsp; · &nbsp;100% plaisir</b></div>
     <section class="games" aria-label="Choisir un mini-jeu">
       <a class="card" href="secretnumbers/"><div class="preview secret"><span class="tag">Exploration</span><div class="digits">? 4 ? 7</div></div><div class="meta"><div class="meta-top"><h2>Secret Numbers</h2><span class="arrow">↗</span></div><p>Explore des mondes fractals et déniche les chiffres dorés.</p></div></a>
       <a class="card" href="flappyhamster/"><div class="preview flappy"><span class="tag">Réflexes</span><i class="cloud"></i><i class="cloud two"></i><div class="bird">🐹</div><i class="pipe"></i></div><div class="meta"><div class="meta-top"><h2>Flappy Hamster</h2><span class="arrow">↗</span></div><p>Saute les obstacles et attrape les chiffres en chemin.</p></div></a>
@@ -110,6 +124,9 @@
       <a class="card" href="bouboule/"><div class="preview bounce"><span class="tag">Physique</span><i class="star a">✦</i><i class="star b">✦</i><i class="platform"></i><i class="ball"></i></div><div class="meta"><div class="meta-top"><h2>Bouboule</h2><span class="arrow">↗</span></div><p>Fais bondir la bille et défie la gravité.</p></div></a>
       <a class="card" href="meteoquest/"><div class="preview weather"><span class="tag">Exploration</span><i class="weather-sun"></i><i class="weather-cloud"></i><span class="weather-gauge">☼ 21° · 48%</span></div><div class="meta"><div class="meta-top"><h2>Météo Quest</h2><span class="arrow">↗</span></div><p>Explore le ciel près de toi avec un rapport météo en direct.</p></div></a>
       <a class="card" href="queltrucmanque/"><div class="preview missing"><span class="tag">Observation</span><div class="puzzle"><i>🍋</i><i>🍓</i><i>🍊</i><i>🍇</i><i>?</i><i>🍐</i></div></div><div class="meta"><div class="meta-top"><h2>Quel truc manque ?</h2><span class="arrow">↗</span></div><p>Observe bien l’image et retrouve l’objet disparu.</p></div></a>
+      <a class="card" href="horlogesdutrounoir/"><div class="preview blackhole"><span class="tag">Relativité</span><i class="clock-orbit"></i></div><div class="meta"><div class="meta-top"><h2>Les horloges du trou noir</h2><span class="arrow">↗</span></div><p>Observe le temps ralentir près d’un trou noir.</p></div></a>
+      <a class="card" href="construistonatome/"><div class="preview atom"><span class="tag">Science</span><i class="atom-orbit a"></i><i class="atom-orbit b"></i><i class="atom-orbit c"></i><i class="atom-nucleus"></i><i class="atom-electron a"></i><i class="atom-electron b"></i><i class="atom-electron c"></i></div><div class="meta"><div class="meta-top"><h2>Construis ton atome</h2><span class="arrow">↗</span></div><p>Assemble les électrons et découvre la configuration des éléments.</p></div></a>
+      <a class="card" href="particulerelativiste/"><div class="preview particle"><span class="tag">Relativité</span><i class="particle-dot"></i></div><div class="meta"><div class="meta-top"><h2>La particule relativiste</h2><span class="arrow">↗</span></div><p>Accélère vers la lumière et observe l’espace-temps se transformer.</p></div></a>
     </section>
     <footer>IMAGINÉ EN FAMILLE · CODÉ AVEC CURIOSITÉ</footer>
   </main>
