@@ -28,6 +28,10 @@
     .card { min-width:0; overflow:hidden; text-decoration:none; color:inherit; background:linear-gradient(145deg,rgba(255,255,255,.065),rgba(255,255,255,.025)); border:1px solid var(--line); border-radius:16px; transition:transform .22s,border-color .22s,box-shadow .22s; }
     .card:hover,.card:focus-visible { transform:translateY(-5px); border-color:rgba(196,171,255,.55); box-shadow:0 14px 35px #0005; outline:none; }
     .preview { height:150px; position:relative; overflow:hidden; display:grid; place-items:center; isolation:isolate; background:#191923; }
+    .thread-art { background:radial-gradient(ellipse at 50% 50%,#102b3b,#080b14 72%); }
+    .thread-art img { width:92px;height:92px;object-fit:contain;filter:drop-shadow(0 0 16px #39f3ff66); }
+    .weaver-art { background:radial-gradient(ellipse at 50% 50%,#30214d,#090a13 72%); }
+    .weaver-art img { width:96px;height:96px;filter:drop-shadow(0 0 16px #d779ff88); }
     .preview:after { content:""; position:absolute; inset:0; z-index:2; background:linear-gradient(180deg,transparent 55%,rgba(13,14,20,.35)); pointer-events:none; }
     .meta { padding:15px 16px 17px; }
     .meta-top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
@@ -132,7 +136,7 @@
       <div><div class="eyebrow">La petite salle d’arcade</div><h1>Secret <span>Numbers</span></h1></div>
       <p class="intro">Des mini-jeux faits avec mes jeunes neveux et nièces. Choisis une carte et c’est parti !</p>
     </header>
-    <div class="toolbar"><span>Jeux par catégorie</span><b>21 jeux&nbsp; · &nbsp;100% plaisir</b></div>
+    <div class="toolbar"><span>Jeux par catégorie</span><b>23 jeux&nbsp; · &nbsp;100% plaisir</b></div>
     <section class="category" aria-labelledby="cat-1">
       <h2 class="category-title" id="cat-1">Arcade & action</h2>
       <div class="games" aria-label="Arcade & action">
@@ -154,6 +158,8 @@
       <a class="card" href="meteoquest/"><div class="preview weather"><span class="tag">Exploration</span><i class="weather-sun"></i><i class="weather-cloud"></i><span class="weather-gauge">☼ 21° · 48%</span></div><div class="meta"><div class="meta-top"><h2>Météo Quest</h2><span class="arrow">↗</span></div><p>Explore le ciel près de toi avec un rapport météo en direct.</p></div></a>
       <a class="card" href="hyperespace/"><div class="preview hspace"><span class="tag">Exploration</span></div><div class="meta"><div class="meta-top"><h2>Hyperespace</h2><span class="arrow">↗</span></div><p>Explore une visualisation de dimensions et de formes.</p></div></a>
       <a class="card" href="rondsharmonieux/"><div class="preview circle-art"><span class="tag">Création</span></div><div class="meta"><div class="meta-top"><h2>Ronds en harmonie</h2><span class="arrow">↗</span></div><p>Compose des motifs colorés avec des cercles.</p></div></a>
+      <a class="card" href="filetclou/"><div class="preview thread-art"><span class="tag">Création</span><img src="filetclou/icon-192.png" alt=""></div><div class="meta"><div class="meta-top"><h2>Fil &amp; Clou</h2><span class="arrow">↗</span></div><p>Relie les clous avec un seul fil pour dessiner des formes.</p></div></a>
+      <a class="card" href="tisseusemathematique/"><div class="preview weaver-art"><span class="tag">Maths · Création</span><img src="tisseusemathematique/icon.svg" alt=""></div><div class="meta"><div class="meta-top"><h2>Tisseuse mathématique</h2><span class="arrow">↗</span></div><p>Fais apparaître des motifs en reliant les clous avec un fil.</p></div></a>
       </div>
     </section>
     <section class="category" aria-labelledby="cat-3">

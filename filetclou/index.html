@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05070d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fil et Clou">
+<title>Fil &amp; Clou</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #05070d;
+    --cyan: #39f3ff;
+    --pink: #ff3ea5;
+    --ink: #d8f7ff;
+    --mute: #5d7a8c;
+    --line: #1b3550;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(ellipse at top, #0c1a2e, var(--bg) 60%);
+    color: var(--ink);
+    font-family: 'Chakra Petch', system-ui, sans-serif;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: env(safe-area-inset-top, 0) 12px env(safe-area-inset-bottom, 0);
+    text-align: center;
+  }
+  header { padding-top: 10px; }
+  h1 {
+    font-weight: 600;
+    font-size: 17px;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    text-shadow: 0 0 12px #39f3ff88;
+    margin: 0 0 2px;
+  }
+  header p { color: var(--mute); font-size: 12px; margin: 0 0 10px; }
+
+  nav#levels {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .group {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    gap: 8px;
+    align-items: center;
+    text-align: left;
+  }
+  .cat {
+    font-size: 10px;
+    line-height: 1.5;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--mute);
+  }
+  .cat b { color: var(--cyan); font-size: 15px; letter-spacing: 0; margin-right: 3px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  button {
+    font: inherit;
+    font-size: 12px;
+    color: var(--cyan);
+    background: rgba(57, 243, 255, 0.04);
+    border: 1px solid var(--line);
+    padding: 4px 9px;
+    cursor: pointer;
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  }
+  button.on { background: var(--cyan); color: var(--bg); box-shadow: 0 0 12px #39f3ff88; border-color: var(--cyan); }
+  button:focus-visible { outline: 1px solid var(--pink); outline-offset: 2px; }
+
+  .board {
+    width: min(92vw, 440px);
+    aspect-ratio: 1;
+    margin: 0 auto;
+    background: radial-gradient(circle at 50% 40%, #0f2236, #05080f 75%);
+    border: 1px solid var(--line);
+    outline: 1px solid #39f3ff33;
+    outline-offset: 4px;
+    box-shadow: 0 0 30px #39f3ff22, inset 0 0 40px #000;
+  }
+  canvas { width: 100%; height: 100%; display: block; }
+
+  .info {
+    min-height: 1.2em;
+    margin: 12px 0 8px;
+    font-size: 12px;
+    color: var(--mute);
+    letter-spacing: 0.04em;
+  }
+  .info b { color: var(--pink); font-weight: 600; }
+
+  .panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 14px;
+    width: min(92vw, 440px);
+    margin: 0 auto;
+    text-align: left;
+  }
+  .panel label {
+    display: block;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--mute);
+    margin-bottom: 2px;
+  }
+  input[type=range] { width: 100%; accent-color: var(--cyan); margin: 0; }
+  .row { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 10px 0 4px; }
+  .cm {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--line);
+    clip-path: none;
+    border-radius: 3px;
+  }
+  .cm.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--cyan); }
+  .end { color: var(--mute); font-size: 11px; margin: 10px 0 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fil &amp; Clou</h1>
+  <p>Un clou, un fil, puis le suivant.</p>
+</header>
+
+<nav id="levels" aria-label="Choix de la forme"></nav>
+
+<div class="board"><canvas id="c" width="600" height="600" aria-label="Aperçu de l'art filaire"></canvas></div>
+
+<p class="info" id="info" aria-live="polite">Choisis une forme.</p>
+
+<div class="panel">
+  <div>
+    <label for="skip">Écart</label>
+    <input type="range" id="skip" min="2" max="70" value="2">
+  </div>
+  <div>
+    <label for="width">Épaisseur</label>
+    <input type="range" id="width" min="0.1" max="0.6" step="0.02" value="0.22">
+  </div>
+</div>
+
+<div class="row" id="cmaps" role="group" aria-label="Colormap des fils"></div>
+
+<p class="end">Les clous suivent le contour. Un seul fil, jamais coupé, reconstruit la figure.</p>
+
+<script>
+  // ---------- Formes (dessinées en noir sur fond blanc, espace 200x200) ----------
+  const poly = (g, p) => { g.beginPath(); g.moveTo(...p[0]); p.slice(1).forEach(q => g.lineTo(...q)); g.closePath(); g.fill(); };
+  const disc = (g, x, y, rx, ry = rx) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); g.fill(); };
+  const rect = (g, x, y, w, h) => g.fillRect(x, y, w, h);
+  const star = (g) => {
+    const p = [];
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 ? 35 : 80, a = -Math.PI / 2 + i * Math.PI / 5;
+      p.push([100 + r * Math.cos(a), 100 + r * Math.sin(a)]);
+    }
+    poly(g, p);
+  };
+
+  const LEVELS = [
+    { cat: 'Formes', nails: 60, items: [
+      { name: 'Cœur', draw(g) {
+          g.beginPath(); g.moveTo(100, 165);
+          g.bezierCurveTo(20, 110, 30, 40, 100, 75);
+          g.bezierCurveTo(170, 40, 180, 110, 100, 165); g.fill(); } },
+      { name: 'Étoile', draw: star },
+      { name: 'Lune', draw(g) { disc(g, 100, 100, 70); g.fillStyle = '#fff'; disc(g, 135, 85, 58); } },
+      { name: 'Losange', draw(g) { poly(g, [[100, 25], [165, 100], [100, 175], [35, 100]]); } },
+    ]},
+    { cat: 'Objets', nails: 80, items: [
+      { name: 'Ampoule', draw(g) { disc(g, 100, 80, 52); rect(g, 80, 120, 40, 40); rect(g, 85, 160, 30, 8); } },
+      { name: 'Tasse', draw(g) {
+          rect(g, 50, 70, 90, 80); disc(g, 100, 160, 80, 12);
+          g.strokeStyle = '#000'; g.lineWidth = 12; g.beginPath(); g.arc(150, 105, 22, -Math.PI / 2, Math.PI / 2); g.stroke(); } },
+      { name: 'Voilier', draw(g) { poly(g, [[100, 30], [100, 140], [40, 140]]); poly(g, [[115, 60], [115, 140], [170, 140]]); rect(g, 30, 150, 140, 15); } },
+      { name: 'Clé', draw(g) {
+          disc(g, 65, 100, 38); g.fillStyle = '#fff'; disc(g, 65, 100, 18);
+          g.fillStyle = '#000'; rect(g, 95, 92, 80, 16); rect(g, 140, 108, 12, 22); rect(g, 158, 108, 12, 16); } },
+      { name: 'Horloge', draw(g) {
+          disc(g, 100, 100, 72); g.fillStyle = '#fff'; disc(g, 100, 100, 60);
+          g.fillStyle = '#000'; rect(g, 96, 55, 8, 55); rect(g, 100, 96, 40, 8); } },
+    ]},
+    { cat: 'Animaux', nails: 110, items: [
+      { name: 'Poisson', draw(g) { disc(g, 95, 100, 60, 35); poly(g, [[150, 100], [190, 68], [190, 132]]); g.fillStyle = '#fff'; disc(g, 70, 92, 6); } },
+      { name: 'Chat', draw(g) { disc(g, 100, 115, 50); poly(g, [[60, 85], [62, 30], [95, 70]]); poly(g, [[140, 85], [138, 30], [105, 70]]); disc(g, 100, 175, 38, 22); } },
+      { name: 'Oiseau', draw(g) { disc(g, 100, 110, 55, 40); disc(g, 150, 70, 22); poly(g, [[168, 66], [196, 76], [168, 84]]); } },
+      { name: 'Papillon', draw(g) {
+          disc(g, 65, 80, 35, 28); disc(g, 135, 80, 35, 28); disc(g, 65, 130, 26, 20); disc(g, 135, 130, 26, 20);
+          rect(g, 94, 60, 12, 95); } },
+    ]},
+    { cat: 'Bâtiments', nails: 140, items: [
+      { name: 'Tour Eiffel', draw(g) {
+          poly(g, [[62, 190], [138, 190], [118, 120], [82, 120]]);
+          g.fillStyle = '#fff'; poly(g, [[90, 190], [110, 190], [104, 140], [96, 140]]);
+          g.fillStyle = '#000'; rect(g, 84, 104, 32, 8); rect(g, 97, 40, 6, 64); } },
+      { name: 'Pyramide', draw(g) { poly(g, [[20, 170], [180, 170], [100, 40]]); disc(g, 165, 50, 14); } },
+      { name: 'Cathédrale', draw(g) {
+          rect(g, 60, 110, 80, 80); poly(g, [[60, 110], [100, 50], [140, 110]]);
+          rect(g, 45, 70, 25, 120); rect(g, 130, 70, 25, 120);
+          poly(g, [[45, 70], [57, 30], [70, 70]]); poly(g, [[130, 70], [142, 30], [155, 70]]);
+          g.fillStyle = '#fff'; rect(g, 92, 150, 16, 40); } },
+      { name: 'Arc de Triomphe', draw(g) {
+          rect(g, 25, 130, 150, 60); rect(g, 15, 120, 170, 12);
+          g.fillStyle = '#fff'; g.beginPath(); g.moveTo(80, 190); g.lineTo(80, 150);
+          g.arc(100, 150, 20, Math.PI, 0); g.lineTo(120, 190); g.fill(); } },
+      { name: 'Château', draw(g) {
+          rect(g, 40, 110, 120, 80); rect(g, 28, 70, 32, 120); rect(g, 140, 70, 32, 120);
+          poly(g, [[24, 70], [44, 38], [64, 70]]); poly(g, [[136, 70], [156, 38], [176, 70]]);
+          g.fillStyle = '#fff'; rect(g, 92, 150, 16, 40); } },
+      { name: 'Maison', draw(g) {
+          poly(g, [[35, 105], [100, 40], [165, 105]]); rect(g, 55, 100, 90, 90);
+          g.fillStyle = '#fff'; rect(g, 90, 140, 20, 50); } },
+      { name: 'Gratte-ciel', draw(g) {
+          rect(g, 30, 90, 50, 100); rect(g, 85, 35, 40, 155); rect(g, 130, 105, 40, 85); rect(g, 103, 15, 3, 20); } },
+    ]},
+    { cat: 'Symboles', nails: 90, items: [
+      { name: 'Croix', draw(g) { rect(g, 80, 25, 40, 150); rect(g, 25, 80, 150, 40); } },
+      { name: 'Gemme', draw(g) { poly(g, [[60, 40], [140, 40], [175, 90], [100, 170], [25, 90]]); } },
+      { name: 'Note', draw(g) {
+          disc(g, 75, 150, 28, 20); rect(g, 95, 40, 10, 115); poly(g, [[105, 40], [150, 58], [150, 82], [105, 64]]); } },
+    ]},
+  ];
+
+  // ---------- Colormaps : dégradés de deux couleurs, cycliques ----------
+  // Une droite et son sens inverse ont la même orientation : le dégradé fait l'aller-retour,
+  // donc il se raccorde sans couture.
+  function hex2rgb(h) { return [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)); }
+  const CMAPS = [
+    { name: 'Néon', stops: ['#39f3ff', '#ff3ea5'] },
+    { name: 'Plasma', stops: ['#5b2bff', '#ffb020'] },
+    { name: 'Acide', stops: ['#c6ff3d', '#0a7d6b'] },
+    { name: 'Glace', stops: ['#e8fbff', '#2a6cff'] },
+    { name: 'Braise', stops: ['#ffd23f', '#d7263d'] },
+    { name: 'Matrice', stops: ['#00ff9c', '#003b2e'] },
+    { name: 'Unie', solid: '#d8f7ff' },
+  ];
+  CMAPS.forEach(c => { if (c.stops) c.rgb = c.stops.map(hex2rgb); });
+
+  // ---------- Géométrie ----------
+  const $ = id => document.getElementById(id);
+  const cv = $('c'), ctx = cv.getContext('2d');
+  const off = document.createElement('canvas'); off.width = off.height = 200;
+  const og = off.getContext('2d', { willReadFrequently: true });
+
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  const nailPos = (i, N) => { const a = 2 * Math.PI * i / N - Math.PI / 2; return [100 + 92 * Math.cos(a), 100 + 92 * Math.sin(a)]; };
+  const line = (p, q) => {
+    const dx = q[0] - p[0], dy = q[1] - p[1];
+    const n = Math.ceil(Math.hypot(dx, dy) * 1.2), out = new Array(n + 1);
+    for (let k = 0; k <= n; k++) {
+      const t = k / n;
+      out[k] = Math.round(p[1] + dy * t) * 200 + Math.round(p[0] + dx * t);
+    }
+    return out;
+  };
+
+  function target(item) {
+    og.setTransform(1, 0, 0, 1, 0, 0);
+    og.fillStyle = '#fff'; og.fillRect(0, 0, 200, 200);
+    og.fillStyle = '#000'; og.strokeStyle = '#000';
+    item.draw(og);
+    const d = og.getImageData(0, 0, 200, 200).data;
+    const w = new Float32Array(40000);
+    for (let i = 0; i < 40000; i++) w[i] = 1 - d[i * 4] / 255;
+    return w;
+  }
+
+  // Clous sur le contour, dans l'ordre : on suit le bord pixel par pixel (toujours le voisin le plus proche),
+  // puis on prend un clou tous les M/N pixels. Les clous se suivent donc le long de la figure.
+  function contourNails(w, N) {
+    const pts = [];
+    for (let y = 1; y < 199; y++) for (let x = 1; x < 199; x++) {
+      const i = y * 200 + x;
+      if (w[i] > 0.5 && (w[i - 1] <= 0.5 || w[i + 1] <= 0.5 || w[i - 200] <= 0.5 || w[i + 200] <= 0.5)) pts.push([x, y]);
+    }
+    const M = pts.length;
+    if (M < N) return Array.from({ length: N }, (_, i) => nailPos(i, N));
+    const used = new Uint8Array(M), walk = [0];
+    used[0] = 1;
+    let cur = 0;
+    for (let n = 1; n < M; n++) {
+      let best = Infinity, bj = -1;
+      const cx = pts[cur][0], cy = pts[cur][1];
+      for (let j = 0; j < M; j++) {
+        if (used[j]) continue;
+        const d = (pts[j][0] - cx) ** 2 + (pts[j][1] - cy) ** 2;
+        if (d < best) { best = d; bj = j; }
+      }
+      used[bj] = 1; walk.push(bj); cur = bj;
+    }
+    const out = [];
+    for (let i = 0; i < N; i++) out.push(pts[walk[Math.floor(i * M / N)]]);
+    return out;
+  }
+
+  // Règle : depuis le clou n, le fil va au clou n + k. Score moyen des cordes traversant la zone sombre.
+  function chordScore(Q, w, k) {
+    const N = Q.length;
+    let total = 0;
+    for (let i = 0; i < N; i++) {
+      const s = line(Q[i], Q[(i + k) % N]);
+      let sum = 0;
+      for (const p of s) sum += w[p];
+      total += sum / s.length;
+    }
+    return total / N;
+  }
+
+  function bestSkip(Q, w, N) {
+    let best = -1, bk = 2;
+    for (let k = 2; k <= Math.floor(N / 2); k++) {
+      if (gcd(k, N) !== 1) continue;
+      const sc = chordScore(Q, w, k);
+      if (sc > best) { best = sc; bk = k; }
+    }
+    return bk;
+  }
+
+  const makeSeq = (N, k) => {
+    const seq = [];
+    for (let i = 0; i < N; i++) seq.push([i, (i + k) % N]);
+    return seq;
+  };
+
+  // ---------- État et rendu ----------
+  const skip = $('skip'), width = $('width'), info = $('info'), cmapsEl = $('cmaps');
+  let level = null, P = [], seq = [], shown = 0, skipK = 2, timer = null, cmapIdx = 0;
+  let fade = 1, fadeTimer = null; // intensité des scintillements, retombe à la fin de la création
+
+  function threadColor(p, q) {
+    const cm = CMAPS[cmapIdx];
+    if (cm.solid) return cm.solid;
+    const th = Math.atan2(q[1] - p[1], q[0] - p[0]);
+    const t = (((th % Math.PI) + Math.PI) % Math.PI) / Math.PI; // dans [0, 1)
+    const u = t < 0.5 ? 2 * t : 2 - 2 * t;                      // aller-retour, sans couture
+    const a = cm.rgb[0], b = cm.rgb[1];
+    const c = a.map((v, k) => Math.round(v + (b[k] - v) * u));
+    return `rgb(${c[0]},${c[1]},${c[2]})`;
+  }
+
+  function render() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, 600, 600);
+    ctx.setTransform(3, 0, 0, 3, 0, 0);
+
+    const thick = +width.value;
+    ctx.globalAlpha = 0.8;
+    ctx.lineWidth = thick;
+    for (let k = 0; k < shown - 1; k++) {
+      const [a, b] = seq[k];
+      ctx.strokeStyle = threadColor(P[a], P[b]);
+      ctx.beginPath();
+      ctx.moveTo(P[a][0], P[a][1]); ctx.lineTo(P[b][0], P[b][1]);
+      ctx.stroke();
+    }
+    if (shown > 0 && shown < seq.length) {
+      const [a, b] = seq[shown - 1];
+      ctx.globalAlpha = 1; ctx.strokeStyle = '#ff3ea5'; ctx.lineWidth = thick * 2;
+      ctx.beginPath(); ctx.moveTo(P[a][0], P[a][1]); ctx.lineTo(P[b][0], P[b][1]); ctx.stroke();
+    }
+
+    // Clous : chaque clou touché par le fil scintille, puis son éclat retombe au fil des suivants
+    const N = P.length;
+    const last = new Int32Array(N).fill(-1);
+    for (let k = 0; k < shown; k++) { last[seq[k][0]] = k; last[seq[k][1]] = k; }
+    for (let i = 0; i < N; i++) {
+      const [x, y] = P[i];
+      const t = last[i];
+      if (t < 0) {
+        ctx.globalAlpha = 1; ctx.fillStyle = '#9fe8ff';
+        ctx.beginPath(); ctx.arc(x, y, 0.9, 0, Math.PI * 2); ctx.fill();
+        continue;
+      }
+      const g = Math.exp(-(shown - 1 - t) * 0.3) * fade;
+      ctx.globalAlpha = 0.35 * g; ctx.fillStyle = '#39f3ff';
+      ctx.beginPath(); ctx.arc(x, y, 1.5 + 4 * g, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1; ctx.fillStyle = g > 0.3 ? '#ffffff' : '#9fe8ff';
+      ctx.beginPath(); ctx.arc(x, y, 0.9 + 0.9 * g, 0, Math.PI * 2); ctx.fill();
+      if (g > 0.08) {
+        const r = 5 * g;
+        ctx.globalAlpha = g; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.3;
+        ctx.beginPath();
+        ctx.moveTo(x - r, y); ctx.lineTo(x + r, y);
+        ctx.moveTo(x, y - r); ctx.lineTo(x, y + r);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function describe() {
+    if (!level) return;
+    if (shown === 0) {
+      info.textContent = `Règle : clou n → clou n + ${skipK}`;
+    } else {
+      const [a, b] = seq[shown - 1];
+      info.innerHTML = `Fil ${shown}/${seq.length} · clou <b>${a + 1}</b> → clou <b>${b + 1}</b>`;
+    }
+  }
+
+  function setShown(n) {
+    shown = Math.max(0, Math.min(seq.length, n));
+    render(); describe();
+  }
+
+  function stop() { clearInterval(timer); timer = null; }
+
+  // La création se déroule toute seule, et recommence à chaque changement de réglage
+  function restart() {
+    stop();
+    clearInterval(fadeTimer);
+    fade = 1;
+    setShown(0);
+    timer = setInterval(() => {
+      if (shown >= seq.length) { stop(); return fadeOut(); }
+      setShown(shown + 1);
+    }, 30);
+  }
+
+  // En fin de création, les clous s'éteignent doucement et le surlignage disparaît
+  function fadeOut() {
+    clearInterval(fadeTimer);
+    fadeTimer = setInterval(() => {
+      fade = Math.max(0, fade - 0.05);
+      render();
+      if (fade <= 0) clearInterval(fadeTimer);
+    }, 40);
+  }
+
+  function select(lvl, item, btn) {
+    document.querySelectorAll('#levels button').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    stop();
+    info.textContent = 'Calcul…';
+    setTimeout(() => {
+      level = lvl;
+      const N = lvl.nails;
+      const w0 = target(item);
+      P = contourNails(w0, N);
+      skipK = bestSkip(P, w0, N);
+      seq = makeSeq(N, skipK);
+      skip.max = Math.floor(N / 2);
+      skip.value = skipK;
+      restart();
+    }, 30);
+  }
+
+  // ---------- Interface ----------
+  const nav = $('levels');
+  let first = null;
+  LEVELS.forEach(lvl => {
+    const group = document.createElement('div');
+    group.className = 'group';
+    const label = document.createElement('div');
+    label.className = 'cat';
+    label.innerHTML = `${lvl.cat}<br><b>${lvl.nails}</b>clous`;
+    group.appendChild(label);
+    const chips = document.createElement('div');
+    chips.className = 'chips';
+    lvl.items.forEach(item => {
+      const b = document.createElement('button');
+      b.textContent = item.name;
+      b.onclick = () => select(lvl, item, b);
+      chips.appendChild(b);
+      if (!first) first = [lvl, item, b];
+    });
+    group.appendChild(chips);
+    nav.appendChild(group);
+  });
+
+  skip.oninput = () => {
+    const N = P.length;
+    let k = +skip.value;
+    while (gcd(k, N) !== 1) k++;
+    skipK = k;
+    skip.value = k;
+    seq = makeSeq(N, k);
+    restart();
+  };
+
+  width.oninput = () => restart();
+
+  CMAPS.forEach((cm, i) => {
+    const b = document.createElement('button');
+    b.className = 'cm' + (i === cmapIdx ? ' on' : '');
+    b.style.background = cm.solid
+      ? cm.solid
+      : `linear-gradient(90deg, ${cm.stops[0]}, ${cm.stops[1]})`;
+    b.title = cm.name;
+    b.setAttribute('aria-label', cm.name);
+    b.onclick = () => {
+      cmapIdx = i;
+      cmapsEl.querySelectorAll('.cm').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+      restart();
+    };
+    cmapsEl.appendChild(b);
+  });
+
+  select(...first);
+</script>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+  }
+</script>
+</body>
+</html>

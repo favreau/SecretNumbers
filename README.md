@@ -1,6 +1,6 @@
 # Secret Numbers
 
-Treize mini-jeux HTML standalone, déployés sur **GitHub Pages à chaque push sur `main`**.
+Vingt-trois mini-jeux HTML standalone, déployés sur **GitHub Pages à chaque push sur `main`**.
 
 | Jeu | Chemin |
 | --- | --- |
@@ -10,6 +10,8 @@ Treize mini-jeux HTML standalone, déployés sur **GitHub Pages à chaque push s
 | Les horloges du trou noir (simulation) | `/horlogesdutrounoir/` |
 | Construis ton atome (science) | `/construistonatome/` |
 | La particule relativiste (simulation) | `/particulerelativiste/` |
+| Fil & Clou (dessin au fil) | `/filetclou/` |
+| Tisseuse mathématique (dessin au fil) | `/tisseusemathematique/` |
 
 ## URLs
 
@@ -21,6 +23,8 @@ Après le premier déploiement :
 - `https://favreau.github.io/SecretNumbers/horlogesdutrounoir/`
 - `https://favreau.github.io/SecretNumbers/construistonatome/`
 - `https://favreau.github.io/SecretNumbers/particulerelativiste/`
+- `https://favreau.github.io/SecretNumbers/filetclou/`
+- `https://favreau.github.io/SecretNumbers/tisseusemathematique/`
 
 ## Déploiement
 
