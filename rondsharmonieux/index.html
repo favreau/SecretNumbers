@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#101116">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ronds en harmonie</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#141820">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ronds">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #141820;
+    --panel: #1c222d;
+    --ink: #e9e5da;
+    --muted: #8d96a6;
+    --line: #2c3442;
+    --mint: #8fe3c4;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Bricolage Grotesque", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  header { padding: 20px 24px 8px; flex-shrink: 0; }
+  h1 { margin: 0; font-weight: 800; font-size: clamp(22px, 3vw, 32px); letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; max-width: 70ch; }
+
+  .layout { flex: 1; display: flex; gap: 16px; padding: 12px 24px 24px; min-height: 0; }
+  .room-wrap { flex: 1; min-width: 0; min-height: 0; position: relative; }
+  #room {
+    width: 100%; height: 100%; display: block;
+    border-radius: 14px; background: #0f131a;
+    border: 2px solid #4a5568; cursor: crosshair;
+  }
+
+  aside {
+    width: 300px; flex-shrink: 0; background: var(--panel);
+    border-radius: 14px; padding: 18px; overflow: auto;
+  }
+  aside h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
+  .ctrl { margin-bottom: 12px; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .ctrl label output { color: var(--ink); font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--mint); margin: 0; }
+
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+  button {
+    flex: 1; font: inherit; font-size: 14px; padding: 10px 12px;
+    border-radius: 10px; border: 1px solid var(--line);
+    background: #242b38; color: var(--ink); cursor: pointer;
+  }
+  button:hover { border-color: var(--mint); }
+  button:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+
+  .stats { display: flex; align-items: center; gap: 18px; padding: 4px 24px 0; flex-shrink: 0; min-height: 60px; }
+  .stats .avg { white-space: nowrap; }
+  .stats .hist { flex: 1; min-width: 120px; height: 44px; margin-top: 0; }
+  .stats .scale { width: 150px; margin-top: 0; }
+  .stats .avg { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stats .avg small { font-size: 13px; font-weight: 400; color: var(--muted); }
+  .hist { display: flex; align-items: flex-end; gap: 4px; height: 70px; margin-top: 10px; }
+  .hist div { flex: 1; min-height: 2px; border-radius: 4px 4px 0 0; }
+  .scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  @media (max-width: 800px) {
+    header { padding: 8px 12px 0; }
+    h1 { font-size: 18px; }
+    header p { display: none; }
+    .layout { flex-direction: column; padding: 6px 10px 10px; gap: 8px; }
+    .room-wrap { flex: 1 1 auto; height: auto; min-height: 160px; }
+    aside { width: auto; flex: none; max-height: 40vh; padding: 10px 12px; border-radius: 12px; }
+    aside h2 { display: none; }
+    #controls { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+    .ctrl { margin-bottom: 6px; }
+    .ctrl label { font-size: 11px; margin-bottom: 2px; }
+    .buttons { margin: 8px 0 0; }
+    button { padding: 7px 8px; font-size: 13px; }
+    .stats { gap: 10px; padding: 0 12px; align-items: center; }
+    .stats .avg { font-size: 18px; white-space: nowrap; }
+    .stats .avg small { display: none; }
+    .stats .hist { height: 24px; min-width: 0; }
+    .stats .scale { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ronds en harmonie</h1>
+  <p>Chaque rond cherche des voisins, sans trop s'approcher. Plus il est à l'aise, plus il tire vers le vert. Survolez un rond pour voir son humeur. Utilisez le curseur Labyrinthe pour changer de plan.</p>
+</header>
+
+<div class="stats">
+  <div class="avg"><span id="avgVal">0</span><small> % de bonheur moyen</small></div>
+  <div class="hist" id="hist"></div>
+  <div class="scale"><span>Pas content</span><span>Content</span></div>
+</div>
+
+<div class="layout">
+  <div class="room-wrap">
+    <canvas id="room"></canvas>
+  </div>
+
+  <aside>
+    <h2>Réglages</h2>
+    <div id="controls"></div>
+    <div class="buttons">
+      <button id="pause" type="button">Pause</button>
+      <button id="reset" type="button">Nouvelle disposition</button>
+      <button id="defaults" type="button">Valeurs par défaut</button>
+    </div>
+
+  </aside>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('room');
+  const ctx = canvas.getContext('2d');
+
+  // ---------- Paramètres (modifiables via les sliders) ----------
+  const SLIDERS = [
+    { key: 'count',      label: 'Nombre de ronds',               min: 5,    max: 120, step: 1,    value: 12 },
+    { key: 'speed',      label: 'Vitesse',                       min: 0.2,  max: 3,   step: 0.05, value: 0.55 },
+    { key: 'cohesion',   label: 'Envie de proximité',            min: 0,    max: 3,   step: 0.05, value: 0.6 },
+    { key: 'minDist',    label: 'Distance de confort (min)',     min: 10,   max: 80,  step: 1,    value: 22 },
+    { key: 'sep',        label: 'Répulsion de proximité',        min: 0,    max: 3,   step: 0.05, value: 0.8 },
+    { key: 'perception', label: 'Rayon de perception',           min: 30,   max: 220, step: 1,    value: 46 },
+    { key: 'vision',     label: 'Angle de vision (°)',           min: 30,   max: 360, step: 1,    value: 98 },
+    { key: 'wander',     label: 'Changements de cap spontanés',  min: 0,    max: 0.4, step: 0.01, value: 0.12 },
+    { key: 'happyRate',  label: "Vitesse d'évolution de l'humeur", min: 0.01, max: 0.15, step: 0.01, value: 0.04 },
+    { key: 'size',       label: 'Taille des ronds',              min: 4,    max: 18,  step: 1,    value: 9 },
+    { key: 'level', label: 'Labyrinthe', min: 0, max: 6, step: 1, value: 0, names: ['Vide', 'Appartement', 'Étage', 'Couloirs', 'Villa en L', 'Cellules', 'Croisement'] },
+  ];
+  const params = {};
+  SLIDERS.forEach(s => params[s.key] = s.value);
+
+  // ---------- Construction des contrôles ----------
+  const controls = document.getElementById('controls');
+  SLIDERS.forEach(s => {
+    const wrap = document.createElement('div');
+    wrap.className = 'ctrl';
+    wrap.innerHTML = `
+      <label for="s-${s.key}">${s.label} <output id="o-${s.key}"></output></label>
+      <input type="range" id="s-${s.key}" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.value}">`;
+    controls.appendChild(wrap);
+    const input = wrap.querySelector('input');
+    const out = wrap.querySelector('output');
+    const show = v => out.textContent = s.names ? s.names[v | 0] : (s.step < 1 ? (+v).toFixed(2) : v);
+    show(s.value);
+    input.addEventListener('input', () => {
+      params[s.key] = parseFloat(input.value);
+      show(input.value);
+      if (s.key === 'count') syncCount();
+      if (s.key === 'level') { levelIdx = params.level | 0; buildWalls(); }
+    });
+  });
+
+  // ---------- Gradient d'humeur : 10 niveaux, rouge -> jaune ----------
+  const C_SAD = [214, 40, 57];
+  const C_HAPPY = [46, 204, 113];
+  const GRAD = Array.from({ length: 10 }, (_, k) => {
+    const t = k / 9;
+    const c = C_SAD.map((v, i) => Math.round(v + (C_HAPPY[i] - v) * t));
+    return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+  });
+
+  // ---------- Simulation ----------
+  let W = 0, H = 0, dpr = 1;
+  let agents = [];
+  let running = true;
+  let hovered = -1;
+  let mouse = null;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const WALL = 70; // zone où les ronds sentent le mur et s'en détournent
+
+  // Labyrinthes prédéfinis (coordonnées en fractions de la pièce, pour s'adapter à la taille)
+  // Plans de maison : murs fins avec des portes (des ouvertures) pour entrer et sortir
+  const T = 0.02; // épaisseur d'un mur, en fraction de la pièce
+  // Un mur horizontal (horiz = true) ou vertical, de a à b, avec des ouvertures [début, fin]
+  function wall(horiz, f, a, b, gaps = []) {
+    const out = [];
+    let cur = a;
+    for (const [g0, g1] of [...gaps].sort((p, q) => p[0] - q[0])) {
+      if (g0 > cur) out.push(seg(horiz, f, cur, g0));
+      cur = Math.max(cur, g1);
+    }
+    if (cur < b) out.push(seg(horiz, f, cur, b));
+    return out;
+  }
+  function seg(horiz, f, p, q) {
+    return horiz ? { x: p, y: f, w: q - p, h: T } : { x: f, y: p, w: T, h: q - p };
+  }
+  const LAYOUTS = [
+    [], // Vide
+    [ // Appartement : entrée en bas, quatre pièces
+      ...wall(true, 0.06, 0.04, 0.96),
+      ...wall(true, 0.94, 0.04, 0.96, [[0.44, 0.56]]),
+      ...wall(false, 0.04, 0.06, 0.94),
+      ...wall(false, 0.96, 0.06, 0.94),
+      ...wall(false, 0.5, 0.06, 0.94, [[0.4, 0.48]]),
+      ...wall(true, 0.5, 0.04, 0.5, [[0.2, 0.3]]),
+      ...wall(true, 0.5, 0.5, 0.96, [[0.7, 0.8]]),
+    ],
+    [ // Étage : escalier au milieu, deux niveaux
+      ...wall(true, 0.06, 0.04, 0.96),
+      ...wall(true, 0.94, 0.04, 0.96, [[0.44, 0.56]]),
+      ...wall(false, 0.04, 0.06, 0.94),
+      ...wall(false, 0.96, 0.06, 0.94),
+      ...wall(true, 0.5, 0.04, 0.96, [[0.42, 0.52]]),
+      ...wall(false, 0.5, 0.06, 0.5, [[0.25, 0.33]]),
+      ...wall(false, 0.5, 0.5, 0.94, [[0.7, 0.78]]),
+    ],
+    [ // Couloirs : une pièce centrale fermée, accès par les côtés
+      ...wall(true, 0.06, 0.04, 0.96),
+      ...wall(true, 0.94, 0.04, 0.96),
+      ...wall(false, 0.04, 0.06, 0.94, [[0.44, 0.56]]),
+      ...wall(false, 0.96, 0.06, 0.94),
+      ...wall(true, 0.3, 0.3, 0.7, [[0.45, 0.55]]),
+      ...wall(true, 0.7, 0.3, 0.7, [[0.45, 0.55]]),
+      ...wall(false, 0.3, 0.3, 0.7),
+      ...wall(false, 0.7, 0.3, 0.7, [[0.4, 0.5]]),
+    ],
+    [ // Villa en L
+      ...wall(true, 0.06, 0.04, 0.96),
+      ...wall(false, 0.96, 0.06, 0.94),
+      ...wall(false, 0.04, 0.06, 0.94),
+      ...wall(true, 0.94, 0.04, 0.5, [[0.2, 0.3]]),
+      ...wall(true, 0.94, 0.5, 0.96),
+      ...wall(true, 0.5, 0.5, 0.96, [[0.65, 0.75]]),
+      ...wall(false, 0.5, 0.5, 0.94, [[0.7, 0.8]]),
+      ...wall(false, 0.5, 0.06, 0.5, [[0.2, 0.3]]),
+    ],
+    [ // Cellules : une grille de pièces à portes décalées
+      ...wall(true, 0.06, 0.04, 0.96, [[0.46, 0.54]]),
+      ...wall(true, 0.94, 0.04, 0.96),
+      ...wall(false, 0.04, 0.06, 0.94),
+      ...wall(false, 0.96, 0.06, 0.94),
+      ...wall(false, 0.37, 0.06, 0.94, [[0.2, 0.28], [0.7, 0.78]]),
+      ...wall(false, 0.63, 0.06, 0.94, [[0.45, 0.53]]),
+      ...wall(true, 0.37, 0.04, 0.96, [[0.15, 0.23], [0.75, 0.83]]),
+      ...wall(true, 0.63, 0.04, 0.96, [[0.3, 0.38], [0.6, 0.68]]),
+    ],
+    [ // Croisement : quatre salles reliées au centre
+      ...wall(true, 0.06, 0.04, 0.96, [[0.46, 0.54]]),
+      ...wall(true, 0.94, 0.04, 0.96, [[0.46, 0.54]]),
+      ...wall(false, 0.04, 0.06, 0.94, [[0.46, 0.54]]),
+      ...wall(false, 0.96, 0.06, 0.94, [[0.46, 0.54]]),
+      ...wall(false, 0.5, 0.06, 0.42),
+      ...wall(false, 0.5, 0.58, 0.94),
+      ...wall(true, 0.5, 0.04, 0.42),
+      ...wall(true, 0.5, 0.58, 0.96),
+    ],
+  ];
+  let levelIdx = 0;
+  let walls = [];
+  function buildWalls() {
+    walls = LAYOUTS[levelIdx].map(l => ({
+      x: l.x * W, y: l.y * H,
+      w: Math.max(12, l.w * W), h: Math.max(12, l.h * H),
+    }));
+  }
+
+  function makeAgent(i) {
+    const m = 40;
+    return {
+      x: rnd(m, W - m), y: rnd(m, H - m),
+      ang: rnd(0, Math.PI * 2),
+      speedF: rnd(0.8, 1.2),
+      hue: (i * 137.508) % 360,
+      h: 0.5,   // bonheur entre 0 et 1
+      nN: 0,
+    };
+  }
+
+  function syncCount() {
+    const n = params.count | 0;
+    while (agents.length < n) agents.push(makeAgent(agents.length));
+    agents.length = n;
+  }
+
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    dpr = window.devicePixelRatio || 1;
+    W = r.width; H = r.height;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    agents.forEach(a => {
+      a.x = clamp(a.x, 20, W - 20);
+      a.y = clamp(a.y, 20, H - 20);
+    });
+    if (agents.length === 0) syncCount();
+    buildWalls();
+  }
+
+  function step() {
+    const half = params.vision * Math.PI / 360; // demi-angle de vision
+    const P = params.perception;
+
+    for (const a of agents) {
+      const hx = Math.cos(a.ang), hy = Math.sin(a.ang);
+      let cx = 0, cy = 0, nC = 0, sx = 0, sy = 0, nN = 0, nearest = Infinity;
+
+      // Ce que le rond voit : voisins dans le cône de vision
+      for (const b of agents) {
+        if (b === a) continue;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy);
+        if (d === 0 || d > P) continue;
+        const cos = (dx * hx + dy * hy) / d;
+        if (Math.acos(clamp(cos, -1, 1)) > half) continue;
+
+        nN++;
+        if (d < nearest) nearest = d;
+        cx += dx; cy += dy; nC++;
+        if (d < params.minDist) {
+          const k = (params.minDist - d) / params.minDist;
+          sx -= (dx / d) * k;
+          sy -= (dy / d) * k;
+        }
+      }
+
+      // Changement de cap spontané, léger et sans raison apparente
+      a.ang += rnd(-1, 1) * params.wander;
+
+      let vx = Math.cos(a.ang), vy = Math.sin(a.ang);
+
+      // Envie de proximité : tendre vers le centre des voisins perçus
+      if (nC) {
+        vx += params.cohesion * (cx / nC) / P;
+        vy += params.cohesion * (cy / nC) / P;
+      }
+      // Répulsion quand on est trop près
+      vx += params.sep * sx;
+      vy += params.sep * sy;
+
+      // Évitement des murs : une poussée vers l'intérieur qui grandit en approchant
+      if (a.x < WALL) vx += (1 - a.x / WALL) * 1.2;
+      if (a.x > W - WALL) vx -= (1 - (W - a.x) / WALL) * 1.2;
+      if (a.y < WALL) vy += (1 - a.y / WALL) * 1.2;
+      if (a.y > H - WALL) vy -= (1 - (H - a.y) / WALL) * 1.2;
+
+      const len = Math.hypot(vx, vy) || 1;
+      vx /= len; vy /= len;
+      a.ang = Math.atan2(vy, vx);
+
+      const sp = params.speed * a.speedF;
+      a.x += Math.cos(a.ang) * sp;
+      a.y += Math.sin(a.ang) * sp;
+
+      // Rebond : on repart dans la direction opposée
+      const r = params.size;
+      if (a.x < r)      { a.x = r;     a.ang = Math.PI - a.ang + rnd(-0.2, 0.2); }
+      if (a.x > W - r)  { a.x = W - r; a.ang = Math.PI - a.ang + rnd(-0.2, 0.2); }
+      if (a.y < r)      { a.y = r;     a.ang = -a.ang + rnd(-0.2, 0.2); }
+      if (a.y > H - r)  { a.y = H - r; a.ang = -a.ang + rnd(-0.2, 0.2); }
+
+      // Murs intérieurs : on les contourne en rebondissant
+      for (const w of walls) {
+        const cx = clamp(a.x, w.x, w.x + w.w);
+        const cy = clamp(a.y, w.y, w.y + w.h);
+        const dx = a.x - cx, dy = a.y - cy;
+        const d = Math.hypot(dx, dy);
+        if (d >= params.size) continue;
+        const nx = d > 0 ? dx / d : 0;
+        const ny = d > 0 ? dy / d : -1;
+        a.x = cx + nx * params.size;
+        a.y = cy + ny * params.size;
+        const vx = Math.cos(a.ang), vy = Math.sin(a.ang);
+        const dot = vx * nx + vy * ny;
+        if (dot < 0) {
+          const rx = vx - 2 * dot * nx, ry = vy - 2 * dot * ny;
+          a.ang = Math.atan2(ry, rx) + rnd(-0.15, 0.15);
+        }
+      }
+
+      // Bonheur : cible selon le nombre de voisins et la distance de confort
+      let target = 1;
+      if (nN < 2) target -= (2 - nN) * 0.3;          // seul, ça ne va pas
+      if (nN > 5) target -= (nN - 5) * 0.12;         // trop de monde
+      if (nN && nearest < params.minDist * 0.8) target -= 0.25; // trop collé
+      target = clamp(target, 0, 1);
+      a.h += (target - a.h) * params.happyRate;
+      a.nN = nN;
+    }
+
+    // Pas de chevauchement : on écarte les ronds qui se touchent
+    const gap = 2 * (params.size + 3);
+    for (let i = 0; i < agents.length; i++) {
+      for (let j = i + 1; j < agents.length; j++) {
+        const a = agents[i], b = agents[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 0.001;
+        if (d >= gap) continue;
+        const push = (gap - d) / 2;
+        const nx = dx / d, ny = dy / d;
+        a.x -= nx * push; a.y -= ny * push;
+        b.x += nx * push; b.y += ny * push;
+      }
+    }
+    const rr = params.size;
+    for (const a of agents) {
+      a.x = clamp(a.x, rr, W - rr);
+      a.y = clamp(a.y, rr, H - rr);
+    }
+  }
+
+  // ---------- Rendu ----------
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    // Zones de vision : visibles pour tous les ronds, plus marquées au survol
+    const half = params.vision * Math.PI / 360;
+    const visR = params.perception; // le cône suit le rayon de perception
+    agents.forEach((a, i) => {
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.arc(a.x, a.y, visR, a.ang - half, a.ang + half);
+      ctx.closePath();
+      ctx.fillStyle = i === hovered ? 'rgba(143, 227, 196, 0.28)' : 'rgba(143, 227, 196, 0.12)';
+      ctx.fill();
+    });
+
+    // Murs du labyrinthe
+    ctx.fillStyle = '#3d4758';
+    for (const w of walls) ctx.fillRect(w.x, w.y, w.w, w.h);
+
+    for (let i = 0; i < agents.length; i++) {
+      const a = agents[i];
+      const r = params.size;
+      const lvl = clamp(Math.floor(a.h * 10), 0, 9);
+
+      // Corps : couleur propre au rond
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = `hsl(${a.hue} 55% 62%)`;
+      ctx.fill();
+
+      // Anneau : niveau de bonheur (10 niveaux)
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, r + 4, 0, Math.PI * 2);
+      ctx.strokeStyle = GRAD[lvl];
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Petit repère de direction
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(a.x + Math.cos(a.ang) * r * 0.9, a.y + Math.sin(a.ang) * r * 0.9);
+      ctx.strokeStyle = 'rgba(20, 24, 32, 0.6)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Infobulle de bonheur au survol
+    if (hovered >= 0 && agents[hovered]) {
+      const a = agents[hovered];
+      const txt = `${Math.round(a.h * 100)} %`;
+      ctx.font = '600 13px "Bricolage Grotesque", system-ui, sans-serif';
+      const w = ctx.measureText(txt).width + 14;
+      const x = clamp(a.x + 16, 4, W - w - 4);
+      const y = clamp(a.y - 26, 4, H - 24);
+      ctx.fillStyle = 'rgba(20, 24, 32, 0.9)';
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(x, y, w, 22, 6) : ctx.rect(x, y, w, 22);
+      ctx.fill();
+      ctx.fillStyle = GRAD[clamp(Math.floor(a.h * 10), 0, 9)];
+      ctx.fillText(txt, x + 7, y + 15);
+    }
+  }
+
+  // ---------- Statistiques ----------
+  const histEl = document.getElementById('hist');
+  const avgEl = document.getElementById('avgVal');
+  histEl.innerHTML = GRAD.map(() => '<div></div>').join('');
+  const bars = [...histEl.children];
+
+  function updateStats() {
+    if (!agents.length) return;
+    const counts = new Array(10).fill(0);
+    let sum = 0;
+    for (const a of agents) {
+      sum += a.h;
+      counts[clamp(Math.floor(a.h * 10), 0, 9)]++;
+    }
+    avgEl.textContent = Math.round((sum / agents.length) * 100);
+    const max = Math.max(...counts, 1);
+    counts.forEach((c, k) => {
+      bars[k].style.height = (c / max * 100) + '%';
+      bars[k].style.background = GRAD[k];
+      bars[k].title = `${c} rond(s)`;
+    });
+  }
+
+  // ---------- Interactions ----------
+  function pick(x, y) {
+    let best = -1, bestD = Infinity;
+    agents.forEach((a, i) => {
+      const d = Math.hypot(a.x - x, a.y - y);
+      if (d < params.size + 8 && d < bestD) { bestD = d; best = i; }
+    });
+    return best;
+  }
+  canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    mouse = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    hovered = pick(mouse.x, mouse.y);
+  });
+  canvas.addEventListener('mouseleave', () => { hovered = -1; });
+  canvas.addEventListener('touchstart', e => {
+    const rect = canvas.getBoundingClientRect();
+    const t = e.touches[0];
+    hovered = pick(t.clientX - rect.left, t.clientY - rect.top);
+  }, { passive: true });
+
+  document.getElementById('pause').addEventListener('click', e => {
+    running = !running;
+    e.currentTarget.textContent = running ? 'Pause' : 'Reprendre';
+  });
+  document.getElementById('reset').addEventListener('click', () => {
+    agents = [];
+    syncCount();
+  });
+
+  document.getElementById('defaults').addEventListener('click', () => {
+    SLIDERS.forEach(s => {
+      const input = document.getElementById('s-' + s.key);
+      input.value = s.value;
+      input.dispatchEvent(new Event('input'));
+    });
+  });
+
+
+  window.addEventListener('resize', resize);
+
+  // ---------- Boucle ----------
+  let frame = 0;
+  function loop() {
+    if (running) step();
+    draw();
+    if (frame++ % 10 === 0) updateStats();
+    requestAnimationFrame(loop);
+  }
+
+  resize();
+  syncCount();
+  loop();
+})();
+</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
+</body>
+</html>

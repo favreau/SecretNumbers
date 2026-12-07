@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#101116">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f0d0b">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Iris">
+<title>Iris — simulateur</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0f0d0b;
+  --paper:#e8dfcf;
+  --muted:#8d8273;
+  --line:#2b2620;
+  --accent:#c9a46a;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--ink);color:var(--paper)}
+body{
+  font-family:"IBM Plex Sans",system-ui,-apple-system,sans-serif;
+  font-weight:300;
+  padding:env(safe-area-inset-top,0px) 20px env(safe-area-inset-bottom,0px);
+}
+main{
+  max-width:980px;margin:0 auto;padding:36px 0 48px;
+  display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:48px;align-items:start;
+}
+@media (max-width:820px){main{grid-template-columns:1fr;gap:28px}}
+
+header h1{
+  font-family:"Cormorant Garamond",Georgia,serif;font-weight:400;
+  font-size:clamp(2.2rem,5vw,3rem);line-height:1;margin:0 0 10px;letter-spacing:-.01em;
+}
+header p{color:var(--muted);margin:0 0 28px;font-size:.95rem;line-height:1.65;max-width:52ch}
+
+#stage-wrap{display:flex;flex-direction:column;align-items:center}
+#iris{width:100%;max-width:560px;height:auto;aspect-ratio:1;display:block}
+.caption{
+  margin-top:14px;font-size:.8rem;color:var(--muted);text-align:center;max-width:48ch;line-height:1.5;
+}
+
+aside{border-left:1px solid var(--line);padding-left:32px}
+@media (max-width:820px){aside{border-left:none;padding-left:0;border-top:1px solid var(--line);padding-top:24px}}
+
+.group{margin-bottom:26px}
+.group-title{
+  font-size:.78rem;letter-spacing:.04em;color:var(--muted);margin:0 0 12px;font-weight:400;
+}
+.row{display:flex;justify-content:space-between;align-items:baseline;font-size:.92rem;margin-bottom:6px}
+.row output{font-variant-numeric:tabular-nums;color:var(--accent)}
+input[type=range]{
+  -webkit-appearance:none;appearance:none;width:100%;height:20px;background:transparent;margin:0 0 14px;
+}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--line)}
+input[type=range]::-moz-range-track{height:2px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--paper);margin-top:-6px;cursor:pointer;
+}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border:none;border-radius:50%;background:var(--paper);cursor:pointer}
+input[type=range]:focus-visible{outline:1px solid var(--accent);outline-offset:4px}
+
+label.check{
+  display:flex;align-items:center;gap:10px;font-size:.92rem;margin:8px 0;cursor:pointer;
+}
+label.check input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+label.check:focus-within{color:var(--accent)}
+select{width:100%;background:var(--ink);color:var(--paper);border:1px solid var(--line);border-radius:4px;padding:6px 8px;font:inherit;font-size:.9rem;margin:0 0 14px}
+
+dl.readout{margin:0;display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:.9rem}
+dl.readout dt{color:var(--muted)}
+dl.readout dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.swatch{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:6px;border:1px solid #0006}
+
+footer{
+  max-width:980px;margin:0 auto;padding:0 0 40px;color:var(--muted);font-size:.78rem;line-height:1.6;
+}
+footer a{color:var(--paper)}
+
+
+/* Contrôles repensés */
+#stage-wrap{position:sticky;top:24px;align-self:start}
+details.group{border-top:1px solid var(--line);padding-top:12px;margin-bottom:18px}
+details.group>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+details.group>summary::-webkit-details-marker{display:none}
+details.group>summary::after{content:'\2212';color:var(--muted);font-size:1rem;line-height:1}
+details.group:not([open])>summary::after{content:'+'}
+details.group>summary:focus-visible{outline:1px solid var(--accent);outline-offset:4px}
+details.group>summary.group-title{margin-bottom:10px}
+.group>.group-title:first-child{margin-top:0}
+
+/* Mobile compact */
+@media (max-width:820px){
+  body{padding:env(safe-area-inset-top,0px) 12px env(safe-area-inset-bottom,0px)}
+  main{padding:8px 0 10px;gap:8px}
+  header h1{font-size:1.5rem;margin-bottom:0}
+  header p,.caption{display:none}
+  #stage-wrap{position:static}
+  details.group{padding-top:6px;margin-bottom:8px}
+  details.group>summary{margin-bottom:4px;font-size:.68rem}
+  #iris{max-width:240px;margin:0 auto}
+  aside{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;padding-top:8px}
+  .group{margin-bottom:6px}
+  .group-title{margin:0 0 3px;font-size:.68rem}
+  .row{font-size:.78rem;margin-bottom:0}
+  input[type=range]{height:14px;margin:0 0 4px}
+  input[type=range]::-webkit-slider-thumb{width:12px;height:12px;margin-top:-5px}
+  input[type=range]::-moz-range-thumb{width:12px;height:12px}
+  label.check{font-size:.78rem;margin:2px 0}
+  dl.readout{font-size:.8rem;gap:4px 10px}
+  footer{font-size:.7rem;padding-bottom:20px}
+}
+
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <section id="stage-wrap">
+    <header style="width:100%">
+      <h1>Iris</h1>
+      <p>Un œil, réglé sur quelques paramètres mesurables : la pigmentation du stroma, la lumière ambiante, l’âge. Le reste est dessiné à partir de ces valeurs.</p>
+    </header>
+    <canvas id="iris" role="img" aria-label="Représentation d’un iris humain selon les paramètres choisis"></canvas>
+    <p class="caption">Représentation schématique. Les cryptes, sillons et collerette sont placés de façon pseudo-aléatoire mais stable.</p>
+  </section>
+
+  <aside>
+    <details class="group" open>
+      <summary class="group-title">Pigmentation</summary>
+      <div class="row"><label for="geno">Profil génétique</label></div>
+      <select id="geno">
+        <option value="0.15">Bleue (HERC2)</option>
+        <option value="0.5" selected>Intermédiaire</option>
+        <option value="0.85">Brune (OCA2)</option>
+      </select>
+      <div class="row"><label for="mel">Mélanine</label><output id="melOut"></output></div>
+      <input type="range" id="mel" min="0" max="1" step="0.01" value="0.5">
+      <div class="row"><label for="pheo">Phéomélanine</label><output id="pheoOut"></output></div>
+      <input type="range" id="pheo" min="0" max="1" step="0.01" value="0.2">
+      <div class="row"><label for="dens">Densité du stroma</label><output id="densOut"></output></div>
+      <input type="range" id="dens" min="0" max="1" step="0.01" value="0.5">
+    </details>
+
+    <details class="group" open>
+      <summary class="group-title">Iris et lumière</summary>
+      <div class="row"><label for="irisD">Diamètre de l'iris</label><output id="irisDOut"></output></div>
+      <input type="range" id="irisD" min="11" max="13" step="0.1" value="12">
+      <div class="row"><label for="lux">Luminance</label><output id="luxOut"></output></div>
+      <input type="range" id="lux" min="-3" max="3" step="0.05" value="0">
+      <div class="row"><label for="kelvin">Température</label><output id="kelvinOut"></output></div>
+      <input type="range" id="kelvin" min="2000" max="10000" step="100" value="6500">
+      <div class="row"><label for="age">Âge</label><output id="ageOut"></output></div>
+      <input type="range" id="age" min="1" max="90" step="1" value="30">
+    </details>
+
+    <details class="group" open>
+      <summary class="group-title">Structures</summary>
+      <div class="row"><label for="furrow">Sillons</label><output id="furrowOut"></output></div>
+      <input type="range" id="furrow" min="0" max="120" step="1" value="70">
+      <div class="row"><label for="crypt">Cryptes</label><output id="cryptOut"></output></div>
+      <input type="range" id="crypt" min="0" max="40" step="1" value="12">
+      <label class="check"><input type="checkbox" id="collar" checked> Collerette</label>
+      <label class="check"><input type="checkbox" id="ruff" checked> Bord ondulé</label>
+      <label class="check"><input type="checkbox" id="limb" checked> Anneau limbique</label>
+    </details>
+
+    <details class="group" open>
+      <summary class="group-title">Anomalies</summary>
+      <label class="check"><input type="checkbox" id="hetero"> Hétérochromie</label>
+      <div class="row"><label for="heteroW">Étendue du secteur</label><output id="heteroWOut"></output></div>
+      <input type="range" id="heteroW" min="0" max="0.5" step="0.01" value="0.25">
+      <div class="row"><label for="nevi">Nævus</label><output id="neviOut"></output></div>
+      <input type="range" id="nevi" min="0" max="12" step="1" value="0">
+      <div class="row"><label for="lisch">Nodules de Lisch</label><output id="lischOut"></output></div>
+      <input type="range" id="lisch" min="0" max="15" step="1" value="0">
+    </details>
+
+    <details class="group" open>
+      <summary class="group-title">Sclère et paupières</summary>
+      <div class="row"><label for="bili">Bilirubine</label><output id="biliOut"></output></div>
+      <input type="range" id="bili" min="0" max="1" step="0.01" value="0">
+      <div class="row"><label for="vasc">Vaisseaux</label><output id="vascOut"></output></div>
+      <input type="range" id="vasc" min="0" max="1" step="0.01" value="0.3">
+      <div class="row"><label for="lid">Ouverture</label><output id="lidOut"></output></div>
+      <input type="range" id="lid" min="0.45" max="1" step="0.01" value="1">
+    </details>
+
+    <div class="group">
+      <h2 class="group-title">Mesures dérivées</h2>
+      <dl class="readout">
+        <dt>Pupille</dt><dd id="dOut">—</dd>
+        <dt>Ratio</dt><dd id="rOut">—</dd>
+        <dt>Teinte</dt><dd id="tOut">—</dd>
+        <dt>Couleur</dt><dd id="cOut">—</dd>
+        <dt>Arcus senilis</dt><dd id="aOut">—</dd>
+      </dl>
+    </div>
+  </aside>
+</main>
+
+<footer>
+  Modèle simplifié. Diamètre pupillaire : approximation de Watson et Yellott (2012), avec un facteur d’âge empirique. Le diamètre de l’iris est réglable (12 mm par défaut). La teinte est pilotée par la mélanine, principal déterminant de la couleur. Les nodules de Lisch sont associés à la neurofibromatose de type 1, sans suffire à la diagnostiquer. Ce simulateur ne remplace ni un ophtalmologue ni une étude sérieuse.
+</footer>
+
+<script>
+(() => {
+  const cv = document.getElementById('iris');
+  const ctx = cv.getContext('2d');
+
+  const $ = id => document.getElementById(id);
+  const ui = {
+    mel: $('mel'), lux: $('lux'), age: $('age'), furrow: $('furrow'), crypt: $('crypt'),
+    collar: $('collar'), ruff: $('ruff'), limb: $('limb'), lid: $('lid'), irisD: $('irisD'), pheo: $('pheo'), dens: $('dens'), kelvin: $('kelvin'), bili: $('bili'), vasc: $('vasc'), hetero: $('hetero'), heteroW: $('heteroW'), nevi: $('nevi'), lisch: $('lisch')
+  };
+
+  // Générateur pseudo-aléatoire seedé : même œil à chaque chargement
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  const rnd = mulberry32(20260612);
+  const TAU = Math.PI * 2;
+
+  const furrows = Array.from({ length: 120 }, () => ({
+    th: rnd() * TAU, amp: 0.15 + rnd() * 0.5, k: 2 + rnd() * 5, ph: rnd() * TAU, w: 0.4 + rnd() * 0.9
+  }));
+  const crypts = Array.from({ length: 40 }, () => ({
+    th: rnd() * TAU, r: rnd(), s: 0.02 + rnd() * 0.035
+  }));
+  const fibers = Array.from({ length: 1400 }, () => ({
+    th: rnd() * TAU, r0: rnd(), len: 0.05 + rnd() * 0.35, light: rnd() > 0.6
+  }));
+  const veins = Array.from({ length: 70 }, () => ({
+    a: rnd() * TAU, bend: (rnd() - 0.5) * 0.7, w: 0.5 + rnd() * 1.0
+  }));
+  const nevi = Array.from({ length: 12 }, () => ({
+    th: rnd() * TAU, r: rnd(), s: 0.015 + rnd() * 0.02
+  }));
+  const lisch = Array.from({ length: 15 }, () => ({
+    th: rnd() * TAU, r: rnd(), s: 0.025 + rnd() * 0.02
+  }));
+
+  // Pigmentation : bleu (peu de mélanine) → brun très foncé (beaucoup)
+  const STOPS = [
+    [0.00, [156, 195, 221]],
+    [0.35, [125, 154, 134]],
+    [0.60, [138, 106, 52]],
+    [1.00, [74, 40, 16]]
+  ];
+  const TEINTES = ['bleu', 'bleu-gris', 'vert', 'noisette', 'ambre', 'brun', 'brun très foncé'];
+
+  function irisRGB(m) {
+    for (let i = 0; i < STOPS.length - 1; i++) {
+      const [m0, c0] = STOPS[i], [m1, c1] = STOPS[i + 1];
+      if (m <= m1) {
+        const t = (m - m0) / (m1 - m0);
+        return c0.map((v, k) => v + (c1[k] - v) * t);
+      }
+    }
+    return STOPS[STOPS.length - 1][1];
+  }
+  // Eumélanine / phéomélanine : la phéomélanine déplace la teinte vers l'ambre
+  function baseColor(m) {
+    const b = irisRGB(m);
+    const p = parseFloat(ui.pheo.value);
+    return b.map((v, k) => v + ([181, 118, 46][k] - v) * p * 0.5);
+  }
+  // Température de couleur (approximation de Tanner Helland)
+  function kelvinRGB(k) {
+    const t = k / 100;
+    const r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592);
+    const g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+    const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+    return [r, g, b].map(v => Math.max(0, Math.min(255, v)));
+  }
+  const rgbStr = (c, f = 1) =>
+    `rgb(${c.map(v => Math.max(0, Math.min(255, Math.round(v * f)))).join(',')})`;
+
+  // Diamètre pupillaire (mm) selon la luminance (cd/m²) — Watson & Yellott 2012
+  function pupilTarget() {
+    const L = Math.pow(10, parseFloat(ui.lux.value));
+    const x = Math.pow(L, 0.41);
+    let D = 7.75 - 5.75 * (x / (x + 2));
+    const age = parseFloat(ui.age.value);
+    D *= 1 - Math.max(0, age - 20) * 0.004;
+    return Math.min(8, Math.max(2, D));
+  }
+
+  let curD = pupilTarget();
+  const IRIS_MM = 12;
+
+  // Taille du canevas (responsive, net sur écrans denses)
+  let W = 560, dpr = 1;
+  function resize() {
+    const w = cv.clientWidth || 300;
+    dpr = Math.min(3, Math.max(2, (window.devicePixelRatio || 1) * 1.5));
+    W = w;
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(w * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function fmtLux(v) {
+    const L = Math.pow(10, v);
+    return L >= 100 ? Math.round(L) + ' cd/m²' : L.toPrecision(2) + ' cd/m²';
+  }
+
+  function updateLabels() {
+    const m = parseFloat(ui.mel.value);
+    const age = parseFloat(ui.age.value);
+    $('melOut').textContent = Math.round(m * 100) + ' %';
+    $('luxOut').textContent = fmtLux(parseFloat(ui.lux.value));
+    $('ageOut').textContent = age + ' ans';
+    $('furrowOut').textContent = ui.furrow.value;
+    $('cryptOut').textContent = ui.crypt.value;
+    const c = baseColor(m).map(v => Math.round(v));
+    const hex = '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+    $('tOut').textContent = TEINTES[Math.min(TEINTES.length - 1, Math.floor(m * TEINTES.length))];
+    $('cOut').innerHTML = `<span class="swatch" style="background:${hex}"></span>${hex}`;
+    $('aOut').textContent = age > 40 ? 'présent' : 'absent';
+    $('lidOut').textContent = Math.round(parseFloat($('lid').value) * 100) + ' %';
+    $('irisDOut').textContent = parseFloat(ui.irisD.value).toFixed(1) + ' mm';
+    $('pheoOut').textContent = Math.round(parseFloat(ui.pheo.value) * 100) + ' %';
+    $('densOut').textContent = Math.round(parseFloat(ui.dens.value) * 100) + ' %';
+    $('kelvinOut').textContent = ui.kelvin.value + ' K';
+    $('biliOut').textContent = Math.round(parseFloat(ui.bili.value) * 100) + ' %';
+    $('vascOut').textContent = Math.round(parseFloat(ui.vasc.value) * 100) + ' %';
+    $('heteroWOut').textContent = Math.round(parseFloat(ui.heteroW.value) * 200) + ' %';
+    $('neviOut').textContent = ui.nevi.value;
+    $('lischOut').textContent = ui.lisch.value;
+  }
+
+  let animating = false;
+  function kick() {
+    if (!animating) { animating = true; requestAnimationFrame(draw); }
+  }
+
+  function draw() {
+    const R = W * 0.36;
+    const irisMM = parseFloat(ui.irisD.value);
+    const px = R / (irisMM / 2);       // pixels par mm (rayon de l’iris = 6 mm)
+    curD += (pupilTarget() - curD) * 0.12;
+    const rp = (curD / 2) * px;
+    const rc = rp + (R - rp) * 0.42;     // collerette
+    const m = parseFloat(ui.mel.value);
+    const age = parseFloat(ui.age.value);
+    const nF = parseInt(ui.furrow.value, 10);
+    const nC = parseInt(ui.crypt.value, 10);
+    const base = baseColor(m);
+
+    ctx.clearRect(0, 0, W, W);
+    const cx = W / 2, cy = W / 2;
+    const OP = 0.6 * parseFloat($('lid').value);
+
+    // Fond : vignette chaude
+    ctx.save();
+    const bgG = ctx.createRadialGradient(cx, cy, W * 0.1, cx, cy, W * 0.75);
+    bgG.addColorStop(0, '#2a211a');
+    bgG.addColorStop(1, '#0a0806');
+    ctx.fillStyle = bgG;
+    ctx.fillRect(0, 0, W, W);
+    ctx.restore();
+
+    // Sclère : forme d'amande
+    const almond = () => {
+      ctx.beginPath();
+      ctx.moveTo(cx - 0.46 * W, cy);
+      ctx.bezierCurveTo(cx - 0.28 * W, cy - OP * W, cx + 0.28 * W, cy - OP * W, cx + 0.46 * W, cy);
+      ctx.bezierCurveTo(cx + 0.28 * W, cy + OP * W, cx - 0.28 * W, cy + OP * W, cx - 0.46 * W, cy);
+      ctx.closePath();
+    };
+    ctx.save();
+    almond();
+    ctx.clip();
+    const sg = ctx.createRadialGradient(cx, cy, 0, cx, cy, 0.46 * W);
+    const bil = parseFloat(ui.bili.value);
+    const vasc = parseFloat(ui.vasc.value);
+    const scl = c => rgbStr(c.map((v, k) => v + ([214, 186, 96][k] - v) * bil * 0.6));
+    sg.addColorStop(0, scl([236, 228, 214]));
+    sg.addColorStop(0.7, scl([224, 213, 194]));
+    sg.addColorStop(1, scl([184, 169, 148]));
+    ctx.fillStyle = sg;
+    ctx.fillRect(0, 0, W, W);
+
+    // Ombre portée par la paupière supérieure et inférieure
+    const topSh = ctx.createLinearGradient(0, cy - 0.45 * W, 0, cy - 0.1 * W);
+    topSh.addColorStop(0, 'rgba(20,10,5,0.4)');
+    topSh.addColorStop(1, 'rgba(20,10,5,0)');
+    ctx.fillStyle = topSh;
+    ctx.fillRect(0, 0, W, W);
+    const botSh = ctx.createLinearGradient(0, cy + 0.45 * W, 0, cy + 0.1 * W);
+    botSh.addColorStop(0, 'rgba(20,10,5,0.25)');
+    botSh.addColorStop(1, 'rgba(20,10,5,0)');
+    ctx.fillStyle = botSh;
+    ctx.fillRect(0, 0, W, W);
+
+    // Veines fines
+    ctx.lineCap = 'round';
+    for (const v of veins) {
+      const x0 = cx + Math.cos(v.a) * R * 0.9, y0 = cy + Math.sin(v.a) * R * 0.9;
+      const xc = cx + Math.cos(v.a + v.bend) * W * 0.3, yc = cy + Math.sin(v.a + v.bend) * W * 0.3;
+      const x1 = cx + Math.cos(v.a + v.bend * 2) * W * 0.6, y1 = cy + Math.sin(v.a + v.bend * 2) * W * 0.6;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.quadraticCurveTo(xc, yc, x1, y1);
+      ctx.strokeStyle = `rgba(170,60,60,${(0.05 + vasc * 0.6).toFixed(2)})`;
+      ctx.lineWidth = v.w;
+      ctx.stroke();
+    }
+
+    // Ombre de contact autour de l'iris
+    const sh = ctx.createRadialGradient(cx, cy, R * 0.97, cx, cy, R * 1.07);
+    sh.addColorStop(0, 'rgba(20,8,4,0.45)');
+    sh.addColorStop(1, 'rgba(20,8,4,0)');
+    ctx.fillStyle = sh;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * 1.07, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Clip circulaire de l’iris
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, TAU);
+    ctx.clip();
+
+    // Stroma : plus clair près de la pupille, plus sombre au bord
+    const g = ctx.createRadialGradient(0, 0, rp * 0.9, 0, 0, R);
+    g.addColorStop(0, rgbStr(base, 1.22));
+    g.addColorStop(0.55, rgbStr(base, 1));
+    g.addColorStop(1, rgbStr(base, 0.55));
+    ctx.fillStyle = g;
+    ctx.fillRect(-R, -R, R * 2, R * 2);
+
+    // Hétérochromie sectorielle : un secteur d'une autre couleur
+    if (ui.hetero.checked) {
+      const alt = m < 0.5 ? irisRGB(Math.min(1, m + 0.45)) : irisRGB(Math.max(0, m - 0.45));
+      const a0 = 0.6, span = parseFloat(ui.heteroW.value) * TAU;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, R * 1.02, a0, a0 + span);
+      ctx.closePath();
+      const hg = ctx.createRadialGradient(0, 0, rp * 0.9, 0, 0, R);
+      hg.addColorStop(0, rgbStr(alt, 1.22));
+      hg.addColorStop(0.55, rgbStr(alt, 1));
+      hg.addColorStop(1, rgbStr(alt, 0.55));
+      ctx.fillStyle = hg;
+      ctx.fill();
+    }
+
+    // Densité du stroma : diffusion bleutée (effet Tyndall), surtout si peu de mélanine
+    ctx.fillStyle = `rgba(150,190,230,${((1 - parseFloat(ui.dens.value)) * (1 - m) * 0.4).toFixed(3)})`;
+    ctx.fillRect(-R, -R, R * 2, R * 2);
+    // Température de couleur de la lumière, relative à 6500 K
+    const kc = kelvinRGB(parseFloat(ui.kelvin.value)), kr = kelvinRGB(6500);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = `rgb(${kc.map((v, i) => Math.min(255, Math.round(v / kr[i] * 255))).join(',')})`;
+    ctx.fillRect(-R, -R, R * 2, R * 2);
+    ctx.globalCompositeOperation = 'source-over';
+
+    // Sillons radiaux
+    for (let i = 0; i < nF; i++) {
+      const s = furrows[i];
+      ctx.beginPath();
+      for (let j = 0; j <= 60; j++) {
+        const t = j / 60;
+        const r = rp + (R * 0.97 - rp) * t;
+        const a = s.th + s.amp * 0.2 * Math.sin(s.k * t * 6 + s.ph);
+        const x = r * Math.cos(a), y = r * Math.sin(a);
+        j ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.strokeStyle = rgbStr(base, 0.42);
+      ctx.globalAlpha = 0.16 + 0.12 * s.w;
+      ctx.lineWidth = s.w * 1.1;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Fibres fines du stroma
+    ctx.lineWidth = 0.6;
+    for (const pass of [true, false]) {
+      ctx.beginPath();
+      for (const f of fibers) {
+        if (f.light !== pass) continue;
+        const r0 = rp + (R - rp) * f.r0;
+        const r1 = Math.min(R * 0.98, r0 + (R - rp) * f.len);
+        ctx.moveTo(r0 * Math.cos(f.th), r0 * Math.sin(f.th));
+        ctx.lineTo(r1 * Math.cos(f.th + 0.004), r1 * Math.sin(f.th + 0.004));
+      }
+      ctx.strokeStyle = pass ? 'rgba(255,240,215,0.07)' : 'rgba(10,6,3,0.12)';
+      ctx.stroke();
+    }
+
+    // Cryptes : petites dépressions sombres
+    for (let i = 0; i < nC; i++) {
+      const c = crypts[i];
+      const rr = rc + (R * 0.9 - rc) * c.r;
+      const x = rr * Math.cos(c.th), y = rr * Math.sin(c.th);
+      ctx.beginPath();
+      ctx.ellipse(x, y, c.s * R, c.s * R * 0.55, c.th, 0, TAU);
+      ctx.fillStyle = 'rgba(18,10,4,0.38)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,236,205,0.08)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Naævus : petites taches plates brun foncé
+    for (let i = 0; i < parseInt(ui.nevi.value, 10); i++) {
+      const n = nevi[i];
+      const rr = rc + (R * 0.9 - rc) * n.r;
+      ctx.beginPath();
+      ctx.ellipse(rr * Math.cos(n.th), rr * Math.sin(n.th), n.s * R, n.s * R * 0.8, n.th, 0, TAU);
+      ctx.fillStyle = 'rgba(40,22,10,0.55)';
+      ctx.fill();
+    }
+
+    // Nodules de Lisch : petites bosses translucides en périphérie
+    for (let i = 0; i < parseInt(ui.lisch.value, 10); i++) {
+      const n = lisch[i];
+      const rr = R * (0.8 + n.r * 0.15);
+      const x = rr * Math.cos(n.th), y = rr * Math.sin(n.th);
+      const s = R * n.s;
+      const lg2 = ctx.createRadialGradient(x - s * 0.3, y - s * 0.3, 0, x, y, s);
+      lg2.addColorStop(0, 'rgba(255,240,205,0.55)');
+      lg2.addColorStop(0.6, 'rgba(190,140,80,0.35)');
+      lg2.addColorStop(1, 'rgba(60,35,15,0)');
+      ctx.beginPath();
+      ctx.arc(x, y, s, 0, TAU);
+      ctx.fillStyle = lg2;
+      ctx.fill();
+    }
+
+    // Collerette : anneau ondulé clair
+    if (ui.collar.checked) {
+      ctx.beginPath();
+      for (let j = 0; j <= 360; j++) {
+        const th = (j / 360) * TAU;
+        const rad = rc + R * (0.018 * Math.sin(7 * th + 1.3) + 0.01 * Math.sin(13 * th + 0.4) + 0.005 * Math.sin(29 * th));
+        const x = rad * Math.cos(th), y = rad * Math.sin(th);
+        j ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(255,236,200,0.32)';
+      ctx.lineWidth = Math.max(1.5, R * 0.018);
+      ctx.stroke();
+    }
+
+    // Arcus senilis : anneau blanchâtre avec l’âge
+    const arcus = Math.min(1, Math.max(0, (age - 40) / 40)) * 0.75;
+    if (arcus > 0) {
+      const ga = ctx.createRadialGradient(0, 0, R * 0.78, 0, 0, R);
+      ga.addColorStop(0, 'rgba(230,236,242,0)');
+      ga.addColorStop(1, `rgba(230,236,242,${arcus})`);
+      ctx.fillStyle = ga;
+      ctx.beginPath();
+      ctx.arc(0, 0, R, 0, TAU);
+      ctx.fill();
+    }
+
+    // Anneau limbique : bord sombre
+    if (ui.limb.checked) {
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 0.985, 0, TAU);
+      ctx.strokeStyle = 'rgba(5,3,2,0.8)';
+      ctx.lineWidth = R * 0.05;
+      ctx.stroke();
+    }
+
+    // Pupille : bord ondulé possible
+    ctx.beginPath();
+    for (let j = 0; j <= 360; j++) {
+      const th = (j / 360) * TAU;
+      const k = ui.ruff.checked
+        ? 1 + 0.035 * Math.sin(16 * th + 0.7) + 0.02 * Math.sin(31 * th)
+        : 1;
+      const rad = rp * k;
+      const x = rad * Math.cos(th), y = rad * Math.sin(th);
+      j ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+    const gp = ctx.createRadialGradient(0, 0, rp * 0.6, 0, 0, rp * 1.05);
+    gp.addColorStop(0, '#000');
+    gp.addColorStop(1, '#15100b');
+    ctx.fillStyle = gp;
+    ctx.fill();
+
+    ctx.restore();
+
+    // Ombrage diffus : lumière venant du haut-gauche
+    ctx.save();
+    ctx.translate(cx, cy);
+    const lg = ctx.createLinearGradient(-R, -R, R, R);
+    lg.addColorStop(0, 'rgba(255,238,210,0.10)');
+    lg.addColorStop(0.5, 'rgba(0,0,0,0)');
+    lg.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, TAU);
+    ctx.fillStyle = lg;
+    ctx.fill();
+
+    // Fresnel : bord plus sombre et légèrement réfléchissant
+    const fr = ctx.createRadialGradient(0, 0, R * 0.78, 0, 0, R);
+    fr.addColorStop(0, 'rgba(0,0,0,0)');
+    fr.addColorStop(0.85, 'rgba(10,6,3,0.25)');
+    fr.addColorStop(1, 'rgba(230,240,255,0.18)');
+    ctx.beginPath();
+    ctx.arc(0, 0, R, 0, TAU);
+    ctx.fillStyle = fr;
+    ctx.fill();
+
+    // Reflet spéculaire diffus, semi-transparent (cornée)
+    const sx = -R * 0.32, sy = -R * 0.36;
+    const sp = ctx.createRadialGradient(sx, sy, 0, sx, sy, R * 0.2);
+    sp.addColorStop(0, 'rgba(255,255,255,0.42)');
+    sp.addColorStop(0.4, 'rgba(255,255,255,0.14)');
+    sp.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.beginPath();
+    ctx.arc(sx, sy, R * 0.2, 0, TAU);
+    ctx.fillStyle = sp;
+    ctx.fill();
+
+    // Reflet net
+    ctx.beginPath();
+    ctx.ellipse(sx, sy, R * 0.07, R * 0.04, -0.5, 0, TAU);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fill();
+
+    // Reflet secondaire, plus faible
+    ctx.beginPath();
+    ctx.ellipse(R * 0.28, R * 0.3, R * 0.025, R * 0.015, 0.6, 0, TAU);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fill();
+    ctx.restore();
+
+    // Masque : tout ce qui est hors de l'amande prend le fond
+    ctx.save();
+    const bgM = ctx.createRadialGradient(cx, cy, W * 0.1, cx, cy, W * 0.75);
+    bgM.addColorStop(0, '#2a211a');
+    bgM.addColorStop(1, '#0a0806');
+    ctx.beginPath();
+    ctx.rect(0, 0, W, W);
+    ctx.moveTo(cx - 0.46 * W, cy);
+    ctx.bezierCurveTo(cx - 0.28 * W, cy - OP * W, cx + 0.28 * W, cy - OP * W, cx + 0.46 * W, cy);
+    ctx.bezierCurveTo(cx + 0.28 * W, cy + OP * W, cx - 0.28 * W, cy + OP * W, cx - 0.46 * W, cy);
+    ctx.closePath();
+    ctx.fillStyle = bgM;
+    ctx.fill('evenodd');
+    ctx.restore();
+
+    // Paupières : bords et cils
+    ctx.save();
+    const upC = [[-0.46, 0], [-0.28, -OP], [0.28, -OP], [0.46, 0]];
+    const loC = [[0.46, 0], [0.28, OP], [-0.28, OP], [-0.46, 0]];
+    const bz = (t, k, i) => {
+      const u = 1 - t;
+      return u * u * u * k[0][i] + 3 * u * u * t * k[1][i] + 3 * u * t * t * k[2][i] + t * t * t * k[3][i];
+    };
+    ctx.beginPath();
+    ctx.moveTo(cx + upC[0][0] * W, cy + upC[0][1] * W);
+    ctx.bezierCurveTo(cx + upC[1][0] * W, cy + upC[1][1] * W, cx + upC[2][0] * W, cy + upC[2][1] * W, cx + upC[3][0] * W, cy + upC[3][1] * W);
+    ctx.strokeStyle = 'rgba(22,10,6,0.95)';
+    ctx.lineWidth = Math.max(2, W * 0.014);
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + loC[0][0] * W, cy + loC[0][1] * W);
+    ctx.bezierCurveTo(cx + loC[1][0] * W, cy + loC[1][1] * W, cx + loC[2][0] * W, cy + loC[2][1] * W, cx + loC[3][0] * W, cy + loC[3][1] * W);
+    ctx.strokeStyle = 'rgba(60,30,20,0.7)';
+    ctx.lineWidth = Math.max(1, W * 0.007);
+    ctx.stroke();
+    // Cils supérieurs
+    ctx.beginPath();
+    ctx.strokeStyle = 'rgba(15,7,4,0.85)';
+    ctx.lineWidth = Math.max(1, W * 0.006);
+    for (let i = 0; i <= 20; i++) {
+      const t = 0.12 + (i / 20) * 0.76;
+      const x = cx + bz(t, upC.map(p => [p[0] * W, p[1] * W]), 0);
+      const y = cy + bz(t, upC.map(p => [p[0] * W, p[1] * W]), 1);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + (x - cx) * 0.08, y - W * 0.035);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Mesures dérivées
+    $('dOut').textContent = curD.toFixed(2) + ' mm';
+    $('rOut').textContent = (curD / irisMM).toFixed(2);
+
+    if (Math.abs(pupilTarget() - curD) > 0.002) requestAnimationFrame(draw);
+    else animating = false;
+  }
+
+  // Écouteurs
+  ['mel', 'lux', 'age', 'furrow', 'crypt', 'collar', 'ruff', 'limb', 'lid', 'irisD', 'pheo', 'dens', 'kelvin', 'bili', 'vasc', 'hetero', 'heteroW', 'nevi', 'lisch'].forEach(id =>
+    ui[id].addEventListener('input', () => { updateLabels(); kick(); })
+  );
+  $('geno').addEventListener('change', e => { ui.mel.value = e.target.value; ui.mel.dispatchEvent(new Event('input')); });
+  window.addEventListener('resize', () => { resize(); kick(); });
+
+  resize();
+  updateLabels();
+  animating = true;
+  requestAnimationFrame(draw);
+})();
+</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
+</body>
+</html>

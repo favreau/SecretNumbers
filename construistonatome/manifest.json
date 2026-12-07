@@ -1,0 +1,20 @@
+{
+  "name": "Lia — Construis ton atome",
+  "short_name": "Lia — Construis ton atom",
+  "description": "Lia — Construis ton atome",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#101116",
+  "theme_color": "#101116",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#101116">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Quel truc manque ?</title>
@@ -309,5 +312,6 @@ $("bb").innerHTML=BO;
 $("fl").innerHTML=Array.from({length:14},(_,i)=>'<span class="f" style="left:'+R(96)+'%;--s:'+(22+R(34))+'px;--t:'+(14+R(16))+'s;--dl:-'+R(28)+'s;--r:'+((R(2)?1:-1)*(180+R(360)))+'deg">'+FL[i%4]+'</span>').join("");
 lvl=0;err=0;score=0;start();
 </script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
 </body>
 </html>

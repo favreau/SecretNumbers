@@ -1,4 +1,7 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Spinball</title><style>
+<!doctype html><html lang="en"><head>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#101116"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Spinball</title><style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;font-family:monospace}
 canvas{display:block;width:100%;height:100%}
 #hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 0;color:#0f0;font-size:14px;display:flex;justify-content:space-between;pointer-events:none}
@@ -162,4 +165,5 @@ function frame(tm){const dt=Math.min(.05,(tm-last)/1000),t=tm/1000;last=tm;
  document.getElementById('d').textContent=time.toFixed(0)+'s';
  requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-</script></body></html>
+</script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
+</body></html>

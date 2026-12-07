@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="fr"><head>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#101116"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Les Drones de Nébulis</title>
+<style>
+:root{--bg:#f3efe6;--fg:#1b1b2f;--card:#fff;--acc:#2a4bd7;--bd:#cfc8b8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f0f1a;--fg:#e8e8f5;--card:#1b1b2e;--acc:#7da2ff;--bd:#33334d}}
+:root[data-theme="dark"]{--bg:#0f0f1a;--fg:#e8e8f5;--card:#1b1b2e;--acc:#7da2ff;--bd:#33334d}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px;overscroll-behavior:none}
+h1{font:700 18px/1 "Courier New",monospace;letter-spacing:.08em;margin:0}
+#hud{font-family:"Courier New",monospace;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:14px}
+#hud span{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:4px 10px}
+#snd{cursor:pointer;user-select:none}
+canvas{display:block;width:100%;aspect-ratio:640/460;height:auto;background:#05060f;image-rendering:pixelated;touch-action:none}
+#screen{position:relative;width:100%;max-width:640px;border-radius:12px;overflow:hidden;box-shadow:0 0 0 2px var(--bd),0 8px 28px rgba(0,0,0,.4)}
+#screen::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px)}
+#msg{min-height:20px;text-align:center;font-weight:600;color:var(--acc)}
+#pad{display:grid;grid-template-columns:repeat(4,minmax(0,72px));gap:8px;width:100%;max-width:340px}
+button{touch-action:manipulation;-webkit-tap-highlight-color:transparent;font:inherit;font-size:20px;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:10px;height:52px;cursor:pointer}
+button:active{background:var(--acc);color:#fff}
+#sw{font-size:12px;line-height:1.1;padding:0 4px}
+#jb{grid-column:span 2;font-size:15px}
+#jb.on{background:var(--acc);color:#fff}
+.help{max-width:560px;font-size:13px;opacity:.85;text-align:center}
+</style></head><body>
+<h1>Les Drones de Nébulis</h1>
+<div id="hud"><span id="c0">Niv. 1</span><span id="c1">Puces : 0/3</span><span id="c2">Code : _ _ _</span><span id="c3">Zaps : 0</span><span id="c4">Cartes : —</span><span id="snd" title="Son">🔊</span></div>
+<div id="screen"><canvas id="cv" width="640" height="460"></canvas></div>
+<div id="msg"></div>
+<div id="pad">
+<button data-k="ml" aria-label="Haut gauche">↖</button><button data-k="mu" aria-label="Haut droite">↗</button><button data-k="cl" aria-label="Tourner la caméra à gauche">⟲</button><button data-k="s" id="sw">Xunk ⇄ Crafton</button>
+<button data-k="md" aria-label="Bas gauche">↙</button><button data-k="mr" aria-label="Bas droite">↘</button><button data-k="cr" aria-label="Tourner la caméra à droite">⟳</button><button data-k="x" aria-label="Relancer le niveau">↺</button>
+<button data-k="j" id="jb" aria-label="Sauter">⤴ Saut</button>
+</div>
+<div class="help">Un niveau = plusieurs salles, sur un ou deux étages, reliées par des portes, des escaliers ou des ascenseurs. Crafton peut sauter (Espace : saut dans la direction où Crafton regarde ; ou bouton ⤴ Saut puis une direction) : 2 cases en avant, et plus haut depuis un lit, qui sert de trampoline. Une porte colorée reste fermée tant que vous n’avez pas la carte de la même couleur (elle se trouve dans une salle accessible avant la porte). Les salles sont meublées (lits, tables, armoires, étagères, canapés, plantes, cloisons) : ces meubles bloquent le passage. Les drones patrouillent, vous repèrent s’ils ont une ligne de vue, vous traquent en contournant les meubles, puis fouillent l’endroit où ils vous ont perdu ; les oranges sont plus rapides et voient plus loin, les violets anticipent votre direction. Les drones ne peuvent toucher Crafton qu’au sol : en l’air pendant un saut, ou en hauteur sur un lit, une caisse ou une plateforme, il est intouchable. Récupérez les 3 puces réparties dans les salles : dès que le code est complet, un nouveau niveau est généré. Crafton grimpe d’un niveau et pousse les caisses ; Xunk se faufile dans les conduits. ↺ relance le niveau (utile si une caisse est coincée). Caméra : glissez sur la scène pour orbiter et incliner, pincez pour zoomer, double-tap pour recentrer (ou ⟲ ⟳). Clavier : flèches/WASD, Q/E = caméra, Z = changer de personnage, Espace = sauter, J = armer le saut, R = relancer.</div>
+<script>
+const cv=document.getElementById("cv"),vctx=cv.getContext("2d"),off=document.createElement("canvas"),ctx=off.getContext("2d");
+const N=12,E=N-1,I=N-2,rnd=n=>Math.floor(Math.random()*n),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const grid=f=>Array.from({length:N},(_,y)=>Array.from({length:N},(_,x)=>f(x,y)));
+let jumpArmed=false,lastDir=[0,0],H,S,Vt,LV,lvl=1,rooms,cur,R,spawn,cr,xk,crates,chips,drones,ctl,deaths=0,tick=0,lock=false,flash=0,fade=0,inv=0,keys=new Set(),accX=0,last=performance.now();
+/* ---------- son ---------- */
+let AC=null,muted=false;
+function ac(){if(!AC){try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==="suspended")AC.resume();return AC}
+function tone(f,d,type,v,f2,delay){
+  const a=ac();if(!a||muted)return;
+  const t=a.currentTime+(delay||0),o=a.createOscillator(),g=a.createGain();
+  o.type=type||"square";o.frequency.setValueAtTime(f,t);
+  if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+  g.gain.setValueAtTime(v||.05,t);g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+d+.03);
+}
+const SFX={
+  step:()=>tone(200,.06,"square",.035,130),
+  jump:()=>tone(260,.17,"square",.05,700),
+  land:()=>tone(170,.09,"triangle",.07,70),
+  push:()=>{tone(95,.2,"sawtooth",.07,48);tone(60,.2,"triangle",.08,40)},
+  bump:()=>tone(110,.07,"square",.04),
+  blip:()=>tone(620,.05,"triangle",.02),
+  alert:()=>{tone(880,.08,"square",.05);tone(1180,.1,"square",.05,0,.08)},
+  door:()=>{tone(300,.12,"square",.05,150);tone(150,.2,"triangle",.06,420,.1)},
+  boing:()=>tone(200,.28,"sine",.09,950),
+  lift:()=>{tone(330,.15,"triangle",.06);tone(494,.15,"triangle",.06,0,.12);tone(659,.2,"triangle",.06,0,.24)},
+  hum:()=>tone(130,.12,"sawtooth",.025,110),
+  swap:()=>{tone(440,.07,"square",.05);tone(660,.09,"square",.05,0,.07)},
+  chip:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.13,"square",.05,0,i*.07)),
+  zap:()=>{tone(560,.45,"sawtooth",.08,50);tone(90,.4,"square",.05,40)},
+  level:()=>[392,494,587,784,988,1175].forEach((f,i)=>tone(f,.2,"triangle",.07,0,i*.09))
+};
+document.getElementById("snd").addEventListener("click",e=>{muted=!muted;e.target.textContent=muted?"🔇":"🔊";ac()});
+/* ---------- génération de niveaux : salles meublées, portes, cartes ---------- */
+const COL={r:["rouge","#e23b3b","🟥"],b:["bleue","#3b7bff","🟦"],g:["verte","#2fd07a","🟩"],p:["violette","#b05cff","🟪"]};
+const DIRS=[[1,0],[-1,0],[0,1],[0,-1]],ROTF=[2,3,1,0];
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const inside=(sd,p)=>[[I,p],[1,p],[p,I],[p,1]][sd],doorTile=(sd,p)=>[[E,p],[0,p],[p,E],[p,0]][sd];
+const FUR={table:[2,1],bed:[2,1],cupboard:[1,1],shelf:[2,1],sofa:[2,1],plant:[1,1]};
+function mkRoom(kind,L){
+  const h=grid(()=>0),s=grid((x,y)=>x===0||y===0||x===E||y===E),v=grid(()=>false),fs=grid(()=>false),rsv=grid(()=>false);
+  const o={h,s,v,fs,kind,th:rnd(4),crit:[],chips:[],crates:[],cards:[],doors:[],fur:[],rugs:[],drones:[]};
+  const xa=1+rnd(I-3),cx=I-1+rnd(2);
+  if(kind==="A"&&rnd(2)){
+    /* chip sur une corniche haute (3) : atteignable uniquement par un saut depuis le lit (portée 3) */
+    const xj=2+rnd(I-2);h[1][xj]=3;o.chips.push({x:xj,y:1});
+    h[2][xj]=h[3][xj]=1;fs[2][xj]=fs[3][xj]=true;o.fur.push({k:"bed",x:xj,y:2,w:1,d:2,fc:3});o.crit.push([xj,4]);
+    for(let x=1;x<E;x++)rsv[1][x]=true;
+    for(let y=2;y<=4;y++)for(let x=xj-1;x<=xj+1;x++)rsv[y][x]=true;
+  }else if(kind==="A"){[1,2,2,2].forEach((z,i)=>h[1][xa+i]=z);o.chips.push({x:xa+3,y:1});o.crit.push([xa,2]);for(let x=1;x<E;x++)rsv[1][x]=true;rsv[2][xa]=true}
+  if(kind==="B"){
+    for(let y=I-2;y<=I-1;y++){h[y][I-1]=2;h[y][I]=2;s[y][I-2]=true}
+    v[I][I-2]=true;const pb=[[I-1,I-2],[I,I-2],[I-1,I-1],[I,I-1]][rnd(4)];
+    o.chips.push({x:pb[0],y:pb[1]},{x:I-1+rnd(2),y:I});o.crates.push({x:cx,y:I-4});o.crit.push([cx,I-5],[cx,I-3],[I-3,I]);
+    for(let y=I-2;y<=I;y++)for(let x=I-3;x<E;x++)rsv[y][x]=true;
+    for(let y=I-5;y<=I-3;y++)rsv[y][cx]=true;
+  }
+  const place=(k,w,d,x,y,fc)=>{
+    for(let j=0;j<d;j++)for(let i=0;i<w;i++){const X=x+i,Y=y+j;if(X<1||Y<1||X>I||Y>I||s[Y][X]||rsv[Y][X]||h[Y][X]||v[Y][X])return false}
+    for(let j=0;j<d;j++)for(let i=0;i<w;i++){if(k==="bed")h[y+j][x+i]=1;else s[y+j][x+i]=true;fs[y+j][x+i]=true}
+    o.fur.push({k,x,y,w,d,fc});return true;
+  };
+  const ks=["table","bed","cupboard","shelf","sofa","plant","table","cupboard"],cnt=4+Math.min(L,5)+rnd(3);
+  for(let n=0,t=0;n<cnt&&t<100;t++){
+    const k=ks[rnd(ks.length)],two=FUR[k][0]*FUR[k][1]>=2,wall=k!=="table"&&k!=="plant",m=rnd(4);
+    let w=1,d=1,x,y,fc=0;
+    if(two){if(k==="table")[w,d]=rnd(2)?[2,1]:[1,2];else if(k==="bed")[w,d]=m<2?[2,1]:[1,2];else [w,d]=m<2?[1,2]:[2,1]}
+    if(wall){fc=m;x=m===0?I-w+1:m===1?1:1+rnd(I-w+1);y=m===2?I-d+1:m===3?1:1+rnd(I-d+1)}
+    else{x=1+rnd(I-w+1);y=1+rnd(I-d+1)}
+    if(place(k,w,d,x,y,fc))n++;
+  }
+  for(let n=0;n<Math.min(L-1,3);n++){
+    const len=2+rnd(2),vert=rnd(2),x=2+rnd(I-3),y=2+rnd(I-3);
+    for(let i=0;i<len;i++){const X=x+(vert?0:i),Y=y+(vert?i:0);if(X>I-1||Y>I-1||s[Y][X]||rsv[Y][X]||h[Y][X]||v[Y][X])break;s[Y][X]=true}
+  }
+  for(let n=0;n<1+rnd(2);n++){
+    const w=2+rnd(2),d=2+rnd(2),x=1+rnd(I-w+1),y=1+rnd(I-d+1);let ok=true;
+    for(let j=0;j<d;j++)for(let i=0;i<w;i++)if(h[y+j][x+i]||v[y+j][x+i]||rsv[y+j][x+i])ok=false;
+    if(ok)o.rugs.push({x,y,w,d,c:["#8a2f3a","#2f6f8a","#6f5a2f","#3f7a4f"][rnd(4)]});
+  }
+  return o;
+}
+function rot(o){
+  const Rm=m=>grid((x,y)=>m[E-x][y]),Pt=p=>({...p,x:E-p.y,y:p.x}),Rf=f=>({...f,x:E-(f.y+f.d-1),y:f.x,w:f.d,d:f.w});
+  o.h=Rm(o.h);o.s=Rm(o.s);o.v=Rm(o.v);o.fs=Rm(o.fs);
+  o.chips=o.chips.map(Pt);o.crates=o.crates.map(Pt);o.crit=o.crit.map(([x,y])=>[E-y,x]);
+  o.fur=o.fur.map(f=>({...Rf(f),fc:ROTF[f.fc]}));o.rugs=o.rugs.map(Rf);
+}
+function region(o){
+  let best=null;const seen=grid(()=>false);
+  for(let y=1;y<E;y++)for(let x=1;x<E;x++){
+    if(seen[y][x]||o.h[y][x]||o.s[y][x]||o.v[y][x])continue;
+    const comp=grid(()=>false),q=[[x,y]];let c=0;seen[y][x]=comp[y][x]=true;
+    while(q.length){const[a,b]=q.pop();c++;DIRS.forEach(([i,j])=>{const X=a+i,Y=b+j;
+      if(X>0&&Y>0&&X<E&&Y<E&&!seen[Y][X]&&!o.h[Y][X]&&!o.s[Y][X]&&!o.v[Y][X]){seen[Y][X]=comp[Y][X]=true;q.push([X,Y])}})}
+    if(!best||c>best.c)best={c,comp};
+  }
+  return best.comp;
+}
+const cand=(o,sd)=>{const r=[];for(let p=1;p<E;p++){const[a,b]=inside(sd,p);if(o.reg[b][a])r.push(p)}return r};
+function connectedWithout(r,tx,ty){
+  let start=null,cnt=0;
+  for(let y=1;y<E;y++)for(let x=1;x<E;x++)if(r.reg[y][x]&&!(x===tx&&y===ty)){cnt++;if(!start)start=[x,y]}
+  if(!start)return false;
+  const seen=new Set([start[0]+","+start[1]]),q=[start];let c=1;
+  while(q.length){const[a,b]=q.pop();DIRS.forEach(([i,j])=>{const X=a+i,Y=b+j;
+    if(X>0&&Y>0&&X<E&&Y<E&&r.reg[Y][X]&&!(X===tx&&Y===ty)&&!seen.has(X+","+Y)){seen.add(X+","+Y);q.push([X,Y]);c++}})}
+  return c===cnt;
+}
+const freeTiles=r=>{const f=[];for(let y=1;y<E;y++)for(let x=1;x<E;x++)if(r.reg[y][x]&&!r.crates.some(c=>c.x===x&&c.y===y)&&!r.doors.some(d=>d.ix===x&&d.iy===y)&&!r.cards.some(c=>c.x===x&&c.y===y))f.push([x,y]);return f};
+/* choisit une case de la salle pour un escalier/ascenseur sans couper la salle en deux */
+function pickConn(r){
+  const f=shuf(freeTiles(r).filter(([x,y])=>!r.crit.some(c=>c[0]===x&&c[1]===y)));
+  for(const[x,y]of f.slice(0,30)){
+    const fr=shuf(DIRS.map(([a,b],sd)=>[x-a,y-b,sd])).find(([X,Y])=>X>0&&Y>0&&X<E&&Y<E&&r.reg[Y][X]);
+    if(!fr||!connectedWithout(r,x,y))continue;
+    r.reg[y][x]=false;r.s[y][x]=true;
+    return[x,y,fr[0],fr[1],fr[2]];
+  }
+  return null;
+}
+function genLevel(L){
+  for(let at=0;;at++){
+    const Le=at<200?L:1,n=Math.min(2+(Le>>1),6),pos=[[0,0]],fl=[0],par=[-1],sides=[-1],vert=[false],iv=Le>=2?1+rnd(n-1):-1;
+    for(let i=1;i<n;i++){
+      let placed=false;
+      for(let t=0;t<30&&!placed;t++){
+        const j=rnd(i),v=i===iv||(Le>=2&&rnd(5)===0),sd=v?-1:rnd(4),gx=pos[j][0]+(v?0:DIRS[sd][0]),gy=pos[j][1]+(v?0:DIRS[sd][1]),f2=v?1-fl[j]:fl[j];
+        if(pos.some((p,q)=>p[0]===gx&&p[1]===gy&&fl[q]===f2))continue;
+        pos.push([gx,gy]);fl.push(f2);par[i]=j;sides[i]=sd;vert[i]=v;placed=true;
+      }
+      if(!placed)break;
+    }
+    if(pos.length<n)continue;
+    const a=rnd(n),b=(a+1+rnd(n-1))%n,kinds=Array(n).fill("H");kinds[a]="A";kinds[b]="B";
+    const rs=kinds.map(k=>{for(let t=0;t<40;t++){const o=mkRoom(k,Le);for(let r=rnd(4);r>0;r--)rot(o);o.reg=region(o);if(o.crit.every(([x,y])=>o.reg[y][x]))return o}return null});
+    if(rs.includes(null))continue;
+    let bad=false;
+    rs.forEach((r,i)=>r.fl=fl[i]);
+    for(let i=1;i<n;i++){
+      if(vert[i]){
+        const r1=rs[par[i]],r2=rs[i],t1=pickConn(r1),t2=pickConn(r2),v=rnd(2)?"stairs":"elevator";
+        if(!t1||!t2){bad=true;break}
+        r1.doors.push({x:t1[0],y:t1[1],ix:t1[2],iy:t1[3],sd:t1[4],to:i,tx:t2[2],ty:t2[3],lock:null,k:i,v});
+        r2.doors.push({x:t2[0],y:t2[1],ix:t2[2],iy:t2[3],sd:t2[4],to:par[i],tx:t1[2],ty:t1[3],lock:null,k:i,v});
+        continue;
+      }
+      const j=par[i],sd=sides[i],A=cand(rs[j],sd),B=cand(rs[i],sd^1),C=A.filter(p=>B.includes(p));
+      if(!C.length){bad=true;break}
+      const p=C[rnd(C.length)],[ax,ay]=doorTile(sd,p),[ix,iy]=inside(sd,p),[bx,by]=doorTile(sd^1,p),[jx,jy]=inside(sd^1,p);
+      rs[j].doors.push({x:ax,y:ay,ix,iy,to:i,tx:jx,ty:jy,lock:null,k:i});
+      rs[i].doors.push({x:bx,y:by,ix:jx,iy:jy,to:j,tx:ix,ty:iy,lock:null,k:i});
+    }
+    if(bad)continue;
+    /* verrous : la carte d’une porte vers la salle i est toujours dans une salle d’indice < i, donc atteignable avant */
+    const ids=shuf(Object.keys(COL)),nl=Math.min(n-1,1+(Le>>1),4),ed=shuf([...Array(n-1)].map((_,i)=>i+1)).slice(0,nl);
+    ed.forEach((i,q)=>{
+      const c=ids[q];rs.forEach(r=>r.doors.forEach(d=>{if(d.k===i)d.lock=c}));
+      const r=rs[rnd(i)],f=freeTiles(r),t=f[rnd(f.length)];r.cards.push({x:t[0],y:t[1],c});
+    });
+    rs.forEach(r=>r.chips.forEach(c=>{c.d=""+rnd(10);c.got=false}));
+    const fr=freeTiles(rs[0]),[sx,sy]=fr[rnd(fr.length)];
+    const nb=DIRS.map(([p,q])=>[sx+p,sy+q]).find(([p,q])=>rs[0].reg[q][p]&&!rs[0].crates.some(c=>c.x===p&&c.y===q))||[sx,sy];
+    /* drones intelligents : spawn loin des portes et du départ, route de patrouille sur des cases accessibles */
+    const types=Le>=4?["p","h","i"]:Le>=2?["p","h"]:["p"];
+    rs.forEach((r,ri)=>{
+      const nd=Math.min(2,r.kind==="H"?rnd(2)+(Le>=4?1:0):1+(Le>=3?1:0));
+      const free=freeTiles(r).filter(([x,y])=>r.doors.every(d=>Math.abs(d.ix-x)+Math.abs(d.iy-y)>=4)&&(ri||Math.abs(sx-x)+Math.abs(sy-y)>=6));
+      for(let i=0;i<nd&&free.length;i++){
+        const[x,y]=free.splice(rnd(free.length),1)[0],all=freeTiles(r),wp=[[x,y]];
+        for(let q=0;q<2+rnd(2);q++)wp.push(all[rnd(all.length)]);
+        r.drones.push({x,y,type:types[rnd(types.length)],wp,wi:1,mode:"patrol",tx:x,ty:y,lost:0,t:0,al:false});
+      }
+    });
+    return{rooms:rs,sx,sy,xx:nb[0],xy:nb[1]};
+  }
+}
+function newLevel(){LV=genLevel(lvl);applyLevel()}
+function loadRoom(){
+  R=rooms[cur];H=R.h;S=R.s;Vt=R.v;crates=R.crates;chips=R.chips;drones=R.drones;
+  R.fo=new Map(R.fur.map(f=>[f.x+","+f.y,f]));
+  R.fb=grid(()=>false);R.fh=grid(()=>0);
+  R.fur.forEach(f=>{for(let j=0;j<f.d;j++)for(let i=0;i<f.w;i++){if(f.k==="bed")R.fb[f.y+j][f.x+i]=true;else R.fh[f.y+j][f.x+i]=(f.k==="table"||f.k==="sofa"||f.k==="plant")?1:2}});
+  drones.forEach(d=>{d.vx=d.x;d.vy=d.y});
+}
+function snap(e){e.vx=e.x;e.vy=e.y;e.vz=eff(e.x,e.y);e.hop=0}
+function applyLevel(){
+  rooms=JSON.parse(JSON.stringify(LV.rooms));
+  rooms.forEach(r=>r.crates.forEach(c=>{c.vx=c.x;c.vy=c.y;c.vz=r.h[c.y][c.x]}));
+  keys=new Set();cur=0;loadRoom();
+  cr={x:LV.sx,y:LV.sy};xk={x:LV.xx,y:LV.xy};snap(cr);snap(xk);spawn={x:cr.x,y:cr.y};
+  ctl="c";lock=false;inv=1.6;fade=1;lastDir=[0,0];safeMsg=0;
+  setMsg("Niveau "+lvl+" : "+rooms.length+" salles. Trouvez les 3 puces, évitez les drones.");hud();
+}
+function setMsg(t){document.getElementById("msg").textContent=t}
+function hud(){
+  const all=rooms.flatMap(r=>r.chips),$=id=>document.getElementById(id);
+  $("c0").textContent="Niv. "+lvl+" · Étage "+(R.fl+1)+" · Salle "+(cur+1)+"/"+rooms.length;
+  $("c1").textContent="Puces : "+all.filter(c=>c.got).length+"/"+all.length;
+  $("c2").textContent="Code : "+all.map(c=>c.got?c.d:"_").join(" ");
+  $("c3").textContent="Zaps : "+deaths;
+  $("c4").textContent="Cartes : "+([...keys].map(k=>COL[k][2]).join("")||"—");
+}
+/* ---------- règles ---------- */
+const crateAt=(x,y)=>crates.find(c=>c.x===x&&c.y===y);
+const eff=(x,y)=>H[y][x]+(crateAt(x,y)?1:0);
+const doorAt=(x,y)=>R.doors.find(d=>d.x===x&&d.y===y);
+const isOpen=d=>!d.lock||keys.has(d.lock);
+function nearFree(x,y){
+  const q=[[x,y]],seen=new Set([x+","+y]);
+  while(q.length){const[a,b]=q.shift();
+    if((a!==x||b!==y)&&R.reg[b][a]&&!crateAt(a,b))return[a,b];
+    DIRS.forEach(([i,j])=>{const X=a+i,Y=b+j,k=X+","+Y;if(X>0&&Y>0&&X<E&&Y<E&&!seen.has(k)&&!S[Y][X]){seen.add(k);q.push([X,Y])}});}
+  return[x,y];
+}
+function go(e,d){
+  const o=e===cr?xk:cr,pf=R.fl;
+  cur=d.to;loadRoom();
+  e.x=d.tx;e.y=d.ty;const q=nearFree(d.tx,d.ty);o.x=q[0];o.y=q[1];
+  snap(cr);snap(xk);spawn={x:cr.x,y:cr.y};
+  inv=1.6;fade=1;(R.fl!==pf?SFX.lift():SFX.door());setMsg((R.fl!==pf?"Étage "+(R.fl+1)+" · ":"")+"Salle "+(cur+1)+" sur "+rooms.length+".");
+}
+function step(e,dx,dy,dr){
+  const nx=e.x+dx,ny=e.y+dy;
+  if(nx<0||ny<0||nx>=N||ny>=N)return 0;
+  if(S[ny][nx]){
+    const d=dr&&doorAt(nx,ny);
+    if(!d)return 0;
+    if(!isOpen(d)){setMsg(d.v?"Accès verrouillé : trouvez la carte "+COL[d.lock][0]+".":"Porte "+COL[d.lock][0]+" verrouillée : trouvez la carte "+COL[d.lock][0]+".");return 3}
+    go(e,d);return 4;
+  }
+  if(Vt[ny][nx]&&e===cr)return 0;
+  const cz=eff(e.x,e.y),k=crateAt(nx,ny);
+  if(k){
+    if(e===xk)return 0;
+    const bx=nx+dx,by=ny+dy;
+    if(bx>=0&&by>=0&&bx<N&&by<N&&!S[by][bx]&&!Vt[by][bx]&&H[by][bx]===H[ny][nx]&&!crateAt(bx,by)&&!(xk.x===bx&&xk.y===by)&&!drones.some(d=>d.x===bx&&d.y===by)&&!R.doors.some(q=>q.ix===bx&&q.iy===by)){
+      k.x=bx;k.y=by;e.x=nx;e.y=ny;return 2;
+    }
+  }
+  if(eff(nx,ny)>cz+(e===cr?1:0))return 0;
+  e.x=nx;e.y=ny;return 1;
+}
+function after(){
+  chips.forEach(c=>{if(!c.got&&((cr.x===c.x&&cr.y===c.y)||(xk.x===c.x&&xk.y===c.y))){c.got=true;SFX.chip();setMsg("Puce récupérée ! Chiffre : "+c.d)}});
+  R.cards=R.cards.filter(c=>{
+    if((cr.x===c.x&&cr.y===c.y)||(xk.x===c.x&&xk.y===c.y)){keys.add(c.c);SFX.chip();setMsg("Carte "+COL[c.c][0]+" récupérée : les portes "+COL[c.c][0]+"s s’ouvrent !");return false}
+    return true;
+  });
+  hud();
+  const all=rooms.flatMap(r=>r.chips);
+  if(!lock&&all.every(c=>c.got)){
+    lock=true;SFX.level();
+    setMsg("Code "+all.map(c=>c.d).join("")+" décodé ! Génération du niveau "+(lvl+1)+"…");
+    setTimeout(()=>{lvl++;newLevel()},1700);
+  }
+  hit();
+}
+/* les drones ne touchent Crafton qu’au sol : en l’air (saut) ou en hauteur (lit, caisse, plateforme) il est intouchable */
+const airborne=e=>e.jb>0,grounded=e=>eff(e.x,e.y)===0&&!airborne(e);
+let safeMsg=0;
+function hit(){
+  if(lock||inv>0||!drones.some(d=>d.x===cr.x&&d.y===cr.y))return;
+  if(!grounded(cr)){if(!safeMsg){safeMsg=1;setMsg("Hors de portée : en l’air ou en hauteur, Crafton est intouchable.")}return}
+  deaths++;SFX.zap();flash=1;cr.x=spawn.x;cr.y=spawn.y;snap(cr);inv=1.2;
+  drones.forEach(d=>{d.mode="patrol";d.al=false});
+  setMsg("Zap ! Un drone vous a rattrapé.");hud();
+}
+const sgn=Math.sign;
+function follow(){
+  if(ctl!=="c")return;
+  const dx=cr.x-xk.x,dy=cr.y-xk.y;
+  if(Math.abs(dx)+Math.abs(dy)<=1)return;
+  const o=Math.abs(dx)>=Math.abs(dy)?[[sgn(dx),0],[0,sgn(dy)]]:[[0,sgn(dy)],[sgn(dx),0]];
+  for(const[a,b]of o){if((a||b)&&step(xk,a,b,false)){SFX.blip();break}}
+  after();
+}
+/* ---------- IA des drones : patrouille, vue (ligne de vue), poursuite par plus court chemin, fouille ---------- */
+function los(ax,ay,bx,by){
+  const n=Math.max(Math.abs(bx-ax),Math.abs(by-ay));
+  for(let i=1;i<n;i++){const x=Math.round(ax+(bx-ax)*i/n),y=Math.round(ay+(by-ay)*i/n);if(S[y][x]||H[y][x]>=2)return false}
+  return true;
+}
+/* un drone ne traverse aucun objet : murs, meubles, lits, caisses, plateformes (seuls sol et conduits sont libres) */
+const dpass=(x,y)=>x>0&&y>0&&x<E&&y<E&&!S[y][x]&&!R.fb[y][x]&&H[y][x]===0&&!crateAt(x,y);
+function bfsStep(sx,sy,tx,ty){
+  const prev=new Map([[sx+","+sy,null]]),q=[[sx,sy]];let best=[sx,sy],bd=Math.hypot(sx-tx,sy-ty);
+  while(q.length){
+    const[a,b]=q.shift(),dd=Math.hypot(a-tx,b-ty);
+    if(dd<bd){bd=dd;best=[a,b]}
+    if(a===tx&&b===ty)break;
+    DIRS.forEach(([i,j])=>{const X=a+i,Y=b+j,k=X+","+Y;if(dpass(X,Y)&&!prev.has(k)){prev.set(k,[a,b]);q.push([X,Y])}});
+  }
+  /* cible inaccessible (Crafton sur un lit, une caisse…) : on va jusqu’à la case libre la plus proche */
+  if(best[0]===sx&&best[1]===sy)return null;
+  let c=best;
+  for(;;){const p=prev.get(c[0]+","+c[1]);if(!p)return null;if(p[0]===sx&&p[1]===sy)return c;c=p}
+}
+function droneStep(d){
+  const rng=d.type==="h"?8:5,seen=inv<=0&&Math.hypot(cr.x-d.x,cr.y-d.y)<=rng&&los(d.x,d.y,cr.x,cr.y);
+  if(seen){
+    if(d.mode!=="chase"&&!d.al){SFX.alert()}
+    d.mode="chase";d.al=true;d.lost=0;
+    let tx=cr.x,ty=cr.y;
+    if(d.type==="i"){const a=cr.x+lastDir[0]*2,b=cr.y+lastDir[1]*2;if(dpass(a,b)){tx=a;ty=b}}
+    d.tx=tx;d.ty=ty;
+  }else if(d.mode==="chase"){d.mode="search";d.lost=0}
+  let nx=null;
+  if(d.mode==="patrol"){
+    let w=d.wp[d.wi];if(d.x===w[0]&&d.y===w[1]){d.wi=(d.wi+1)%d.wp.length;w=d.wp[d.wi]}
+    nx=bfsStep(d.x,d.y,w[0],w[1]);if(!nx)d.wi=(d.wi+1)%d.wp.length;
+  }else if(d.x===d.tx&&d.y===d.ty){
+    if(d.mode==="search"){
+      d.lost++;
+      if(d.lost>5){d.mode="patrol";d.al=false}
+      else nx=shuf(DIRS.slice()).map(([a,b])=>[d.x+a,d.y+b]).find(([a,b])=>dpass(a,b))||null;
+    }
+  }else{nx=bfsStep(d.x,d.y,d.tx,d.ty);if(!nx&&d.mode==="search"){d.lost++;if(d.lost>5){d.mode="patrol";d.al=false}}}
+  if(nx){d.x=nx[0];d.y=nx[1]}
+}
+function droneLoop(dt){
+  let moved=false;
+  drones.forEach(d=>{
+    d.t+=dt;
+    const iv=(d.mode==="chase"?.45:d.mode==="search"?.6:.75)*Math.max(.75,1-.03*lvl)*(d.type==="h"?.9:1);
+    if(d.t<iv)return;
+    d.t=0;droneStep(d);moved=true;
+    if(Math.hypot(d.x-cr.x,d.y-cr.y)<3)SFX.hum();
+  });
+  if(moved)after();
+}
+const isBed=(x,y)=>!!R.fb[y][x];
+/* saut de Crafton : 2 cases (ou 1), portée verticale +2 (+3 depuis un lit) ; on peut survoler un meuble bas */
+function jump(e,dx,dy){
+  const cz=eff(e.x,e.y),reach=isBed(e.x,e.y)?3:2,jb=reach===3?1.6:.9;
+  const ok=(x,y)=>x>=1&&y>=1&&x<=I&&y<=I&&!S[y][x]&&!Vt[y][x]&&eff(x,y)<=cz+reach;
+  const mid=(x,y)=>S[y][x]?(R.fh[y][x]===1?1:99):eff(x,y);
+  const t1=[e.x+dx,e.y+dy],t2=[e.x+2*dx,e.y+2*dy];
+  const c1=ok(t1[0],t1[1]),c2=ok(t2[0],t2[1])&&mid(t1[0],t1[1])<=cz+reach;
+  const t=c1&&eff(t1[0],t1[1])>cz+1?t1:c2?t2:c1?t1:null;
+  if(!t)return 0;
+  e.x=t[0];e.y=t[1];e.jb=jb;return 5;
+}
+function dirFromScreen(sx,sy){
+  const c=Math.cos(yawT),s=Math.sin(yawT),wx=sx*c+sy*s,wy=-sx*s+sy*c;
+  return Math.abs(wx)>=Math.abs(wy)+1e-9?[sgn(wx),0]:[0,sgn(wy)];
+}
+function act(k){
+  ac();
+  if(k==="x"){applyLevel();SFX.swap();return}
+  if(k==="s"){ctl=ctl==="c"?"x":"c";SFX.swap();setMsg(ctl==="c"?"Vous contrôlez Crafton.":"Vous contrôlez Xunk (il passe dans les conduits).");return}
+  if(k==="cl"){yawT-=Math.PI/2;return}
+  if(k==="cr"){yawT+=Math.PI/2;return}
+  if(k==="j"){
+    if(ctl!=="c"){setMsg("Seul Crafton peut sauter.");return}
+    jumpArmed=!jumpArmed;document.getElementById("jb").classList.toggle("on",jumpArmed);SFX.blip();
+    setMsg(jumpArmed?"Saut armé : choisissez une direction (2 cases ; plus haut depuis un lit).":"Saut désarmé.");return;
+  }
+  if(lock)return;
+  if(k==="jf"){if(ctl!=="c"){setMsg("Seul Crafton peut sauter.");return}if(!lastDir[0]&&!lastDir[1])return act("j")}
+  const V=k==="jf"?[0,0]:{ml:[-1,-1],mu:[1,-1],mr:[1,1],md:[-1,1]}[k];
+  if(!V)return;
+  const D=k==="jf"?lastDir:dirFromScreen(V[0],V[1]),e=ctl==="c"?cr:xk,z0=eff(e.x,e.y),onBed=e===cr&&isBed(e.x,e.y),r=(jumpArmed||k==="jf")&&e===cr?jump(e,D[0],D[1]):step(e,D[0],D[1],true);
+  if(!r||r===3){SFX.bump();return}
+  if(e===cr)lastDir=D;
+  if(r===4){after();return}
+  if(r===5){jumpArmed=false;document.getElementById("jb").classList.remove("on");(onBed||isBed(e.x,e.y))?SFX.boing():SFX.jump();after();return}
+  const z1=eff(e.x,e.y);
+  if(r===2)SFX.push();else if(e===cr&&isBed(e.x,e.y))SFX.boing();else if(z1>z0)SFX.jump();else if(z1<z0)SFX.land();else SFX.step();
+  after();
+}
+document.querySelectorAll("#pad button").forEach(b=>b.addEventListener("click",()=>act(b.dataset.k)));
+addEventListener("keydown",e=>{
+  const m={ArrowLeft:"ml",a:"ml",ArrowRight:"mr",d:"mr",ArrowUp:"mu",w:"mu",ArrowDown:"md",s:"md"," ":"jf",z:"s",Z:"s",r:"x",R:"x",q:"cl",e:"cr",j:"j"}[e.key];
+  if(m){e.preventDefault();act(m)}
+});
+/* ---------- caméra ---------- */
+let yaw=Math.PI/4,yawT=yaw,pitch=.52,zoom=1;
+const W=640,HH=460,OX=320,OY=235,CX=N/2,CY=N/2;
+const dpr=Math.min(2,window.devicePixelRatio||1);
+cv.width=W*dpr;cv.height=HH*dpr;off.width=W/2;off.height=HH/2;
+const SC=()=>33*zoom/39.6;
+function P(x,y,z){
+  const dx=x-CX,dy=y-CY,c=Math.cos(yaw),s=Math.sin(yaw),K=33*zoom;
+  return[OX+(dx*c-dy*s)*K,OY+(dx*s+dy*c)*K*Math.sin(pitch)-z*K*Math.cos(pitch)*.55];
+}
+const OL="#0c0b1f";
+let DITH=null;
+function dith(){
+  if(!DITH){const p=document.createElement("canvas");p.width=p.height=2;const q=p.getContext("2d");q.fillStyle="rgba(0,0,24,.36)";q.fillRect(0,0,1,1);q.fillRect(1,1,1,1);
+    DITH=ctx.createPattern(p,"repeat");try{DITH.setTransform(new DOMMatrix().scale(2))}catch(e){}}
+  return DITH;
+}
+function shade(h,f){const n=parseInt(h.slice(1),16);return"rgb("+Math.min(255,(n>>16)*f|0)+","+Math.min(255,((n>>8)&255)*f|0)+","+Math.min(255,(n&255)*f|0)+")"}
+function path(pts){ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath()}
+function poly(pts,c,ol,dt){
+  path(pts);ctx.fillStyle=c;ctx.fill();
+  if(dt){ctx.fillStyle=dith();ctx.fill()}
+  if(ol!==false){ctx.strokeStyle=ol||OL;ctx.lineWidth=2;ctx.lineJoin="round";ctx.stroke()}
+}
+/* textures sur les faces : briques, planches, caisse, porte d’armoire */
+function faceTex(A,B,D,tex,wu,hu){
+  const pt=(u,v)=>[A[0]+u*(B[0]-A[0])+v*(D[0]-A[0]),A[1]+u*(B[1]-A[1])+v*(D[1]-A[1])];
+  ctx.strokeStyle="rgba(8,6,30,.5)";ctx.lineWidth=2;ctx.beginPath();
+  const L=(a,b)=>{ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])};
+  if(tex==="brick"){
+    const rows=Math.max(1,Math.round(hu*2)),cols=Math.max(1,Math.round(wu*2));
+    for(let i=1;i<rows;i++)L(pt(0,i/rows),pt(1,i/rows));
+    for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){const u=(j+(i%2?.5:0))/cols;if(u>0&&u<1)L(pt(u,i/rows),pt(u,(i+1)/rows))}
+  }else if(tex==="plank"){const n=Math.max(2,Math.round(hu*3));for(let i=1;i<n;i++)L(pt(0,i/n),pt(1,i/n))}
+  else if(tex==="crate"){L(pt(.1,.1),pt(.9,.1));L(pt(.9,.1),pt(.9,.9));L(pt(.9,.9),pt(.1,.9));L(pt(.1,.9),pt(.1,.1));L(pt(.1,.1),pt(.9,.9));L(pt(.9,.1),pt(.1,.9))}
+  else if(tex==="seam"){L(pt(.5,.04),pt(.5,.96))}
+  ctx.stroke();
+}
+/* boîte (voxel de taille quelconque) : faces visibles seulement, ombrage + tramage, contour noir */
+function box(x,y,w,d,z0,z1,top,tex){
+  const c=Math.cos(yaw),s=Math.sin(yaw),ol=w*d>=.3;
+  [[1,0,x+w,y,x+w,y+d,d],[-1,0,x,y,x,y+d,d],[0,1,x,y+d,x+w,y+d,w],[0,-1,x,y,x+w,y,w]].forEach(f=>{
+    if(f[0]*s+f[1]*c<=0)return;
+    const lit=(f[0]*c-f[1]*s)<0,A=P(f[2],f[3],z1),B=P(f[4],f[5],z1),C=P(f[4],f[5],z0),D=P(f[2],f[3],z0);
+    poly([A,B,C,D],shade(top,lit?.86:.64),ol,!lit);
+    if(tex)faceTex(A,B,D,tex,f[6],z1-z0);
+  });
+  poly([P(x,y,z1),P(x+w,y,z1),P(x+w,y+d,z1),P(x,y+d,z1)],top,ol);
+}
+const cube=(x,y,z0,z1,top,t)=>box(x,y,1,1,z0,z1,top,t);
+function drawFur(f){
+  const b=(dx,dy,w,d,z0,z1,c,t)=>box(f.x+dx,f.y+dy,w,d,z0,z1,c,t),W=f.w,D=f.d,[hx,hy]=DIRS[f.fc];
+  if(f.k==="table"){
+    [[.1,.1],[W-.24,.1],[.1,D-.24],[W-.24,D-.24]].forEach(q=>b(q[0],q[1],.14,.14,0,.7,"#6b4a2b"));
+    b(.04,.04,W-.08,D-.08,.7,.85,"#b9834f");b(W/2-.1,D/2-.1,.2,.2,.85,1,"#e8e8f0");
+  }else if(f.k==="bed"){
+    b(.04,.04,W-.08,D-.08,0,.45,"#5a3a22");b(.1,.1,W-.2,D-.2,.45,.8,"#e6edf7");
+    const bl=hx>0?[.1,.1,W-.7,D-.2]:hx<0?[.6,.1,W-.7,D-.2]:hy>0?[.1,.1,W-.2,D-.7]:[.1,.6,W-.2,D-.7];
+    b(bl[0],bl[1],bl[2],bl[3],.8,.9,"#4a78c8");
+    const pw=hx?.45:W-.3,pd=hy?.45:D-.3,px=hx>0?W-.55:hx<0?.1:.15,py=hy>0?D-.55:hy<0?.1:.15;
+    b(px,py,pw,pd,.8,1,"#ffffff");
+    const hb=hx>0?[W-.1,.04,.1,D-.08]:hx<0?[0,.04,.1,D-.08]:hy>0?[.04,D-.1,W-.08,.1]:[.04,0,W-.08,.1];
+    b(hb[0],hb[1],hb[2],hb[3],.45,1.3,"#7a4a26");
+  }else if(f.k==="cupboard"){
+    b(.06,.06,W-.12,D-.12,0,2.1,"#8a5a34","seam");b(.02,.02,W-.04,D-.04,2.1,2.2,"#a3703f");
+    if(hx){const x=hx>0?.01:W-.07;b(x,D/2-.2,.06,.08,1,1.3,"#e8d7a0");b(x,D/2+.12,.06,.08,1,1.3,"#e8d7a0")}
+    else{const y=hy>0?.01:D-.07;b(W/2-.2,y,.08,.06,1,1.3,"#e8d7a0");b(W/2+.12,y,.08,.06,1,1.3,"#e8d7a0")}
+  }else if(f.k==="shelf"){
+    b(.04,.04,W-.08,D-.08,0,1.8,"#7a5a3a","plank");
+    ["#c8444a","#4a78c8","#d8b84a"].forEach((c,i)=>b(.15+i*(W-.5)/2,.2,.16,D-.4,1.8,2.15,c));
+  }else if(f.k==="sofa"){
+    b(.04,.04,W-.08,D-.08,0,.45,"#3d6e5a");
+    const bk=hx>0?[W-.28,.04,.24,D-.08]:hx<0?[.04,.04,.24,D-.08]:hy>0?[.04,D-.28,W-.08,.24]:[.04,.04,W-.08,.24];
+    b(bk[0],bk[1],bk[2],bk[3],.45,1,"#2f5646");
+  }else if(f.k==="plant"){
+    b(.28,.28,.44,.44,0,.4,"#a8532f");b(.2,.2,.6,.6,.4,.75,"#2f9a55");b(.32,.32,.36,.36,.75,1.05,"#3fb868");
+  }
+}
+const PAL={k:"#0c0b1f",b:"#3a6bff",B:"#1f3aa8",l:"#a6c6ff",c:"#46f4ff",C:"#12879a",y:"#ffd23f",r:"#ff4a4a",w:"#ffffff",g:"#9aa2c0",G:"#4b4f6b",t:"#3fd9b8",T:"#1a8f86",o:"#ff7a3f"};
+const SPR={
+cA:["......yy......","......kk......","...kkkkkkkk...","..kllllllllk..","..klbbbbbbBk..","..kkkkkkkkkk..","..kcwccccCCk..","..kkkkkkkkkk..","...kbbbbbBk...","....kkkkkk....","..kkkkkkkkkk..",".kllbbbbbbBBk.",".kblbyybbbBBk.",".kblbyybbbBBk.",".kllbbbbbbBBk.","..kkkkkkkkkk..","...kgGkkgGk...","..kkgGkkgGkk..",".kkkkkkkkkkkk."],
+cB:["......yy......","......kk......","...kkkkkkkk...","..kllllllllk..","..klbbbbbbBk..","..kkkkkkkkkk..","..kcwccccCCk..","..kkkkkkkkkk..","...kbbbbbBk...","....kkkkkk....","..kkkkkkkkkk..",".kllbbbbbbBBk.",".kblbrrbbbBBk.",".kblbrrbbbBBk.",".kllbbbbbbBBk.","..kkkkkkkkkk..","...kGgkkGgk...","..kkGgkkGgkk..",".kkkkkkkkkkkk."],
+xA:[".....oo.....",".....kk.....","...kkkkkk...","..kttttttk..",".ktwwwwwwtk.",".ktwwkkwwtk.",".ktwwkkwwtk.",".kttwwwwttk.",".kTttttttTk.","..kTTTTTTk..","...kkkkkk...",".kyyk..kyyk.",".kkkk..kkkk."],
+xB:[".....oo.....",".....kk.....","...kkkkkk...","..kttttttk..",".ktwwwwwwtk.",".ktwwkkwwtk.",".ktwwkkwwtk.",".kttwwwwttk.",".kTttttttTk.","..kTTTTTTk..","...kkkkkk...","..kyk..kyyk.","..kkk..kkkk."],
+dA:["kkk......kkk",".kkkkkkkkkk.","kaaaaaaaaaak","kaaeeeeeeaak","kaaeeKKeeaak","kaaeeeeeeaak","kAaaaaaaaaAk",".kAAAAAAAAk.","..kkkkkkkk.."],
+dB:["..kk....kk..",".kkkkkkkkkk.","kaaaaaaaaaak","kaaeeeeeeaak","kaaeeKKeeaak","kaaeeeeeeaak","kAaaaaaaaaAk",".kAAAAAAAAk.","..kkkkkkkk.."]};
+function spr(m,x,y,flip,pal){
+  const sz=2,w=m[0].length,h=m.length,ox=Math.round((x-w*sz/2)/2)*2,oy=Math.round((y-h*sz)/2)*2;
+  for(let r=0;r<h;r++)for(let c=0;c<w;c++){const ch=m[r][flip?w-1-c:c],col=pal[ch];if(ch==="."||!col)continue;ctx.fillStyle=col;ctx.fillRect(ox+c*sz,oy+r*sz,sz,sz)}
+}
+function shadow(x,y,z,r){const p=P(x+.5,y+.5,z);ctx.fillStyle="rgba(0,0,12,.4)";ctx.beginPath();ctx.ellipse(p[0],p[1],r,r/2,0,0,7);ctx.fill()}
+function arrow(x,y){const o=Math.round(Math.sin(tick/8)*2)*2;ctx.fillStyle=OL;ctx.fillRect(x-8,y-10+o,16,4);ctx.fillStyle="#ffe14d";ctx.beginPath();ctx.moveTo(x-8,y-8+o);ctx.lineTo(x+8,y-8+o);ctx.lineTo(x,y+2+o);ctx.closePath();ctx.fill();ctx.strokeStyle=OL;ctx.lineWidth=2;ctx.stroke()}
+function drawCrafton(e,sel){
+  const q=P(e.vx+.5,e.vy+.5,e.vz+e.hop),m=e.hop>.04&&tick%14<7?SPR.cB:SPR.cA;
+  shadow(e.vx,e.vy,e.vz,14);spr(m,q[0],q[1]-2,e.fx<0,PAL);
+  if(sel)arrow(q[0],q[1]-m.length*2-10);
+}
+function drawXunk(e,sel){
+  const q=P(e.vx+.5,e.vy+.5,e.vz+e.hop),m=e.hop>.04&&tick%14<7?SPR.xB:SPR.xA;
+  shadow(e.vx,e.vy,e.vz,11);spr(m,q[0],q[1]-2,e.fx<0,PAL);
+  if(sel)arrow(q[0],q[1]-m.length*2-10);
+}
+const DPAL={p:["#ff4545","#a32020"],h:["#ff9a1f","#a35a0a"],i:["#b04bff","#6a22a8"]};
+function drawDrone(d,p,hot){
+  const c=hot?["#ffec3b","#b39a00"]:DPAL[d.type];
+  spr(tick%6<3?SPR.dA:SPR.dB,p[0],p[1]+8,false,{k:OL,a:c[0],A:c[1],e:"#fff",K:hot?"#ff2020":"#000"});
+  if(hot){ctx.fillStyle=OL;ctx.font="bold 26px monospace";ctx.textAlign="center";ctx.fillText("!",p[0]+2,p[1]-16);ctx.fillStyle="#ff3030";ctx.fillText("!",p[0],p[1]-18)}
+  else if(d.mode==="search"){ctx.fillStyle="#fff";ctx.font="bold 22px monospace";ctx.textAlign="center";ctx.fillText("?",p[0],p[1]-16)}
+}
+function drawChip(p){
+  const r=9;ctx.fillStyle="rgba(255,225,77,.22)";ctx.beginPath();ctx.ellipse(p[0],p[1]+r+3,r,r/2,0,0,7);ctx.fill();
+  poly([[p[0],p[1]-r],[p[0]+r*.8,p[1]],[p[0],p[1]+r],[p[0]-r*.8,p[1]]],"#ffd23f");
+  poly([[p[0],p[1]-r+2],[p[0]-r*.8+3,p[1]],[p[0],p[1]]],"#fff2a8",false);
+  poly([[p[0],p[1]],[p[0]+r*.8-3,p[1]],[p[0],p[1]+r-2]],"#d8921a",false);
+  if(tick%50<8){ctx.fillStyle="#fff";ctx.fillRect(p[0]+r*.8,p[1]-r-2,2,8);ctx.fillRect(p[0]+r*.8-3,p[1]-r+1,8,2)}
+}
+function drawCard(p,col){
+  ctx.fillStyle="rgba(255,255,255,.18)";ctx.beginPath();ctx.ellipse(p[0],p[1]+10,10,5,0,0,7);ctx.fill();
+  poly([[p[0]-10,p[1]-8],[p[0]+10,p[1]-8],[p[0]+10,p[1]+7],[p[0]-10,p[1]+7]],col);
+  ctx.fillStyle="rgba(255,255,255,.85)";ctx.fillRect(p[0]-10,p[1]-3,20,3);
+  ctx.fillStyle="#ffd23f";ctx.fillRect(p[0]-7,p[1]+2,6,3);
+}
+function drawConn(d,x,y){
+  const up=rooms[d.to].fl>R.fl,col=d.lock?COL[d.lock][1]:"#19e08a";
+  if(d.v==="stairs"){
+    const[dx,dy]=DIRS[d.sd];
+    for(let k=0;k<4;k++){
+      const o=dx>0?k*.25:dx<0?(3-k)*.25:0,q=dy>0?k*.25:dy<0?(3-k)*.25:0;
+      box(x+o,y+q,dx?.25:1,dy?.25:1,0,.55*(k+1),k%2?"#b9bddc":"#a3a8cc");
+    }
+  }else{box(x,y,1,1,0,2.4,"#9aa6c8","seam");box(x+.1,y+.1,.8,.8,2.4,2.55,col)}
+  const p=P(x+.5,y+.5,d.v==="stairs"?2.9:3.2),b=Math.round(Math.sin(tick/8))*2;
+  poly(up?[[p[0],p[1]-9+b],[p[0]+8,p[1]+3+b],[p[0]-8,p[1]+3+b]]:[[p[0],p[1]+9+b],[p[0]+8,p[1]-3+b],[p[0]-8,p[1]-3+b]],col);
+  if(!isOpen(d))drawLock(P(x+.5,y+.5,d.v==="stairs"?1.6:2));
+}
+function drawLock(p){poly([[p[0]-7,p[1]-4],[p[0]+7,p[1]-4],[p[0]+7,p[1]+8],[p[0]-7,p[1]+8]],"#ffd23f");ctx.strokeStyle=OL;ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1]-5,5,Math.PI,0);ctx.stroke();ctx.fillStyle=OL;ctx.fillRect(p[0]-1,p[1],2,4)}
+function glide(e,tx,ty,tz,k){
+  e.vx+=(tx-e.vx)*k;e.vy+=(ty-e.vy)*k;e.vz+=(tz-e.vz)*k;
+  const dd=Math.hypot(tx-e.vx,ty-e.vy,(tz-e.vz)*.5);
+  if(dd<.03)e.jb=0;
+  e.hop=Math.sin(Math.min(1,dd/(e.jb?2:1))*Math.PI)*(.3+(e.jb||0));
+}
+const THEME=[["#2e3b9e","#27348c"],["#8a5a3a","#7a4e32"],["#2f7a66","#276a58"],["#6a3f8a","#5b3578"]],WALLC=["#a0a5c2","#b58a6a","#7fb09c","#b08ac0"];
+function drawFloor(x,y,th){
+  const a=P(x,y,0),b=P(x+1,y,0),c=P(x+1,y+1,0),d=P(x,y+1,0);
+  poly([a,b,c,d],THEME[th][(x+y)&1],"rgba(6,6,30,.35)");
+  ctx.strokeStyle="rgba(255,255,255,.16)";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(d[0],d[1]);ctx.lineTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+  const hs=((x*73856093)^(y*19349663))>>>0;ctx.fillStyle="rgba(255,255,255,.15)";
+  for(let i=0;i<2;i++){const p=P(x+((hs>>(i*5))%7+1)/8,y+((hs>>(i*5+3))%7+1)/8,0);ctx.fillRect(p[0],p[1],2,2)}
+  if(th===1){ctx.strokeStyle="rgba(40,20,10,.35)";ctx.beginPath();[1/3,2/3].forEach(t=>{const u=P(x,y+t,0),v=P(x+1,y+t,0);ctx.moveTo(u[0],u[1]);ctx.lineTo(v[0],v[1])});ctx.stroke()}
+}
+function draw(now){
+  const dt=Math.min(.05,(now-last)/1000||0);last=now;tick++;
+  yaw+=(yawT-yaw)*.2;inv=Math.max(0,inv-dt);
+  const k=1-Math.exp(-dt*15);
+  if(!lock){accX+=dt;droneLoop(dt);if(accX>=.3){accX=0;follow()}hit()}
+  [cr,xk].forEach(e=>{const dx=P(e.x,e.y,0)[0]-P(e.vx,e.vy,0)[0];if(Math.abs(dx)>1.5)e.fx=dx});
+  glide(cr,cr.x,cr.y,eff(cr.x,cr.y),k);glide(xk,xk.x,xk.y,eff(xk.x,xk.y),k);
+  crates.forEach(c=>{glide(c,c.x,c.y,H[c.y][c.x],k);c.hop=0});
+  drones.forEach(d=>{d.vx+=(d.x-d.vx)*k;d.vy+=(d.y-d.vy)*k});
+  ctx.setTransform(.5,0,0,.5,0,0);
+  ctx.fillStyle="#07081a";ctx.fillRect(0,0,W,HH);
+  ctx.fillStyle="#262c68";for(let i=0;i<46;i++)ctx.fillRect((i*97+13)%W,(i*61+7)%HH,2,2);
+  const c=Math.cos(yaw),s=Math.sin(yaw),cells=[],th=R.th||0;
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const f=R.fo.get(x+","+y),kb=(f&&f.k==="bed")||(!f&&R.fb[y][x]),cn=doorAt(x,y);
+    if(!(R.fs[y][x]&&!f&&!kb)){
+      let key=((f?x+f.w/2:x+.5)-CX)*s+((f?y+f.d/2:y+.5)-CY)*c;
+      if(f&&f.k==="bed"){key=1e9;for(let j=0;j<f.d;j++)for(let i=0;i<f.w;i++)key=Math.min(key,(f.x+i+.5-CX)*s+(f.y+j+.5-CY)*c);key-=.01}
+      cells.push([x,y,key,f]);
+    }
+    if((S[y][x]&&!R.fs[y][x]&&!(cn&&cn.v))||(H[y][x]>0&&!R.fs[y][x]))continue;
+    if(Vt[y][x]){poly([P(x,y,0),P(x+1,y,0),P(x+1,y+1,0),P(x,y+1,0)],"#0a0a14","rgba(6,6,30,.35)");
+      ctx.strokeStyle="#5a5a7a";ctx.lineWidth=2;ctx.beginPath();for(let i=1;i<4;i++){const a=P(x+i/4,y,0),b=P(x+i/4,y+1,0);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])}ctx.stroke()}
+    else drawFloor(x,y,th);
+  }
+  R.rugs.forEach(r=>{poly([P(r.x,r.y,.02),P(r.x+r.w,r.y,.02),P(r.x+r.w,r.y+r.d,.02),P(r.x,r.y+r.d,.02)],r.c);
+    poly([P(r.x+.25,r.y+.25,.03),P(r.x+r.w-.25,r.y+.25,.03),P(r.x+r.w-.25,r.y+r.d-.25,.03),P(r.x+.25,r.y+r.d-.25,.03)],shade(r.c,1.3),"rgba(0,0,0,.3)",true)});
+  R.doors.forEach(d=>{if(!isOpen(d))return;poly([P(d.x,d.y,0),P(d.x+1,d.y,0),P(d.x+1,d.y+1,0),P(d.x,d.y+1,0)],"#4f5fa8");
+    const p=P(d.x+.5,d.y+.5,0);ctx.fillStyle=d.lock?COL[d.lock][1]:"#9fb0ff";ctx.beginPath();ctx.ellipse(p[0],p[1],12,6,0,0,7);ctx.fill();ctx.strokeStyle=OL;ctx.lineWidth=2;ctx.stroke()});
+  cells.sort((a,b)=>a[2]-b[2]);
+  for(const[x,y,,f]of cells){
+    const h=H[y][x];
+    if(f)drawFur(f);
+    else if(S[y][x]){const d=doorAt(x,y);if(!d)box(x,y,1,1,0,3,WALLC[th],"brick");else if(d.v)drawConn(d,x,y);else if(!isOpen(d)){box(x,y,1,1,0,3,COL[d.lock][1],"plank");drawLock(P(x+.5,y+.5,1.6))}}
+    else if(h===1&&!R.fb[y][x])cube(x,y,0,1,"#f0c84a","plank");
+    else if(h===2)cube(x,y,0,2,"#f3e08a","plank");
+    else if(h===3)cube(x,y,0,3,"#e8c06a","plank");
+    const cr_=crateAt(x,y);
+    if(cr_)cube(cr_.vx,cr_.vy,cr_.vz,cr_.vz+1,"#e8793a","crate");
+    const z=eff(x,y);
+    chips.forEach(q=>{if(!q.got&&q.x===x&&q.y===y)drawChip(P(x+.5,y+.5,z+.55+Math.sin(tick/10)*.1))});
+    R.cards.forEach(q=>{if(q.x===x&&q.y===y)drawCard(P(x+.5,y+.5,z+.45+Math.sin(tick/12)*.08),COL[q.c][1])});
+    drones.forEach(d=>{if(d.x===x&&d.y===y){const p=P(d.vx+.5,d.vy+.5,.9+Math.sin(tick/6)*.15);shadow(d.vx,d.vy,0,11);drawDrone(d,p,d.mode==="chase")}});
+    if(xk.x===x&&xk.y===y)drawXunk(xk,ctl==="x");
+    if(cr.x===x&&cr.y===y){ctx.globalAlpha=inv>0&&tick%6<3?.5:1;drawCrafton(cr,ctl==="c");ctx.globalAlpha=1}
+  }
+  const g=ctx.createRadialGradient(W/2,HH/2,HH*.34,W/2,HH/2,HH*.9);g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"rgba(0,0,16,.6)");ctx.fillStyle=g;ctx.fillRect(0,0,W,HH);
+  ctx.font="bold 22px monospace";ctx.textAlign="left";ctx.fillStyle=OL;ctx.fillText("ÉTAGE "+(R.fl+1)+" · SALLE "+(cur+1),18,34);ctx.fillStyle="#9fb0ff";ctx.fillText("ÉTAGE "+(R.fl+1)+" · SALLE "+(cur+1),16,32);
+  if(flash>0){ctx.fillStyle="rgba(255,40,40,"+(flash*.45)+")";ctx.fillRect(0,0,W,HH);flash=Math.max(0,flash-dt*2.5)}
+  if(fade>0){ctx.fillStyle="rgba(0,0,0,"+fade+")";ctx.fillRect(0,0,W,HH);fade=Math.max(0,fade-dt*2.2)}
+  if(lock){ctx.fillStyle="rgba(5,6,15,.65)";ctx.fillRect(0,HH/2-34,W,68);ctx.fillStyle=OL;ctx.font="bold 28px monospace";ctx.textAlign="center";ctx.fillText("CODE "+rooms.flatMap(r=>r.chips).map(q=>q.d).join("")+" DÉCODÉ",W/2+2,HH/2+13);ctx.fillStyle="#19e08a";ctx.fillText("CODE "+rooms.flatMap(r=>r.chips).map(q=>q.d).join("")+" DÉCODÉ",W/2,HH/2+11)}
+  vctx.imageSmoothingEnabled=false;vctx.clearRect(0,0,cv.width,cv.height);vctx.drawImage(off,0,0,cv.width,cv.height);
+  requestAnimationFrame(draw);
+}
+/* ---------- orbite : glisser, pincer, double-tap ---------- */
+const ptr=new Map();let pd=0,lastTap=0;
+const dist=()=>{const v=[...ptr.values()];return Math.hypot(v[0][0]-v[1][0],v[0][1]-v[1][1])||1};
+cv.addEventListener("pointerdown",e=>{ac();cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);if(ptr.size===2)pd=dist();
+  if(ptr.size===1){const t=Date.now();if(t-lastTap<300){yawT=Math.round((yawT-Math.PI/4)/(Math.PI/2))*Math.PI/2+Math.PI/4;pitch=.52;zoom=1}lastTap=t}});
+cv.addEventListener("pointermove",e=>{
+  if(!ptr.has(e.pointerId))return;const o=ptr.get(e.pointerId);
+  if(ptr.size===1){const d=(e.clientX-o[0])*.01;yaw+=d;yawT+=d;pitch=clamp(pitch+(e.clientY-o[1])*.005,.25,1.3)}
+  ptr.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptr.size===2){const d=dist();zoom=clamp(zoom*d/pd,.6,1.5);pd=d}
+});
+["pointerup","pointercancel"].forEach(t=>cv.addEventListener(t,e=>ptr.delete(e.pointerId)));
+cv.addEventListener("wheel",e=>{e.preventDefault();zoom=clamp(zoom*(e.deltaY>0?.92:1.08),.6,1.5)},{passive:false});
+newLevel();requestAnimationFrame(draw);
+</script><script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
+</body></html>

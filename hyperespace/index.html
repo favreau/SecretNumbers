@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#101116">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b0d14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hyper">
+<title>Hyperespace — Visualiseur de dimensions</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0b0d14;color:#e6e9f2;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+#c{position:fixed;inset:0;width:100vw;height:100vh;touch-action:none;display:block}
+header{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 14px;background:linear-gradient(#0b0d14f0 60%,#0b0d1400);display:flex;flex-direction:column;gap:8px;pointer-events:none}
+header>*{pointer-events:auto}
+h1{font-size:17px;font-weight:600;letter-spacing:.2px}
+.small{font-size:12px;color:#7c8499}
+.row{display:flex;gap:6px;align-items:center}
+.scroll{overflow-x:auto;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.btn{background:#141824;border:1px solid #232a3d;color:#e6e9f2;border-radius:10px;padding:7px 11px;font:inherit;font-size:13px;flex:none;cursor:pointer}
+.btn.on{border-color:#6ee7ff;color:#6ee7ff}
+.ico{width:40px;height:36px;padding:0;font-size:15px}
+.seg{display:flex;flex:1;background:#141824;border:1px solid #232a3d;border-radius:10px;overflow:hidden}
+.seg button{flex:1;background:none;border:0;color:#7c8499;padding:7px 4px;font:inherit;font-size:12.5px}
+.seg button.on{background:#1d2740;color:#6ee7ff}
+#hint{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);text-align:center;font-size:13px;color:#9aa3b8;transition:opacity 1s;pointer-events:none}
+#hint.gone{opacity:0}
+#drawer{position:fixed;left:0;right:0;bottom:0;max-height:44vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:rgba(20,24,36,.94);backdrop-filter:blur(8px);border-top:1px solid #232a3d;border-radius:16px 16px 0 0;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 12px);transition:transform .25s;touch-action:pan-y}
+#drawer.hide{transform:translateY(110%)}
+.plane{display:grid;grid-template-columns:52px 34px 34px 1fr 42px;gap:6px;align-items:center;padding:5px 0}
+.lbl{font-size:13px;color:#c9cfdf}
+.plane button{background:#141824;border:1px solid #232a3d;color:#7c8499;border-radius:8px;height:30px;font:inherit;font-size:12px}
+.plane .pa.on{color:#6ee7ff;border-color:#6ee7ff}
+.plane .pb.on{color:#ff7ad9;border-color:#ff7ad9}
+.plane input{width:100%;accent-color:#6ee7ff}
+.val{font-size:12px;color:#7c8499;text-align:right;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<header>
+  <h1 id="title"></h1>
+  <div class="small" id="info"></div>
+  <div class="row scroll" id="dims"></div>
+  <div class="row">
+    <div class="seg" id="shape">
+      <button data-s="hyper">Hypercube</button>
+      <button data-s="cross">Cross-polytope</button>
+    </div>
+    <button class="btn ico" id="play" aria-label="Pause / lecture">❚❚</button>
+    <button class="btn ico" id="reset" aria-label="Réinitialiser">↺</button>
+    <button class="btn ico" id="gear" aria-label="Réglages des plans">⚙</button>
+  </div>
+</header>
+
+<div id="hint">Glisse pour tourner. Oui, même toi. Peut-être.</div>
+
+<section id="drawer" class="hide">
+  <div id="planes"></div>
+</section>
+
+<script>
+const SUB=['₀','₁','₂','₃','₄','₅','₆','₇','₈','₉'];
+const NAMES={
+  hyper:{2:'Carré',3:'Cube',4:'Tesseract',5:'Pentéracte',6:'Hexéracte',7:'Heptéracte'},
+  cross:{2:'Losange',3:'Octaèdre',4:'16-cellules',5:'5-orthoplexe',6:'6-orthoplexe',7:'7-orthoplexe'}
+};
+const D=6;                       // distance de perspective à chaque réduction de dimension
+const st={n:4,shape:'hyper',zoom:1,auto:true,A:'0,1',B:'2,3',speeds:{},angles:{}};
+let geo=null;
+
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let dpr=1;
+function resize(){
+  dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;
+}
+addEventListener('resize',resize);resize();
+
+const planesOf=n=>{const r=[];for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)r.push([i,j]);return r;};
+const key=(i,j)=>i+','+j;
+const label=(i,j)=>'x'+SUB[i+1]+'x'+SUB[j+1];
+const clamp01=x=>Math.max(0,Math.min(1,x));
+function speedOf(i,j){
+  const k=key(i,j);
+  if(!(k in st.speeds))st.speeds[k]=(0.08+Math.random()*0.3)*(Math.random()<.5?-1:1);
+  return st.speeds[k];
+}
+
+/* ---------- Géométrie en dimension n ---------- */
+function makeGeometry(n,shape){
+  const V=[],E=[];
+  if(shape==='hyper'){
+    // sommets : tous les vecteurs ±1 ; arêtes : sommets qui ne diffèrent que par une coordonnée
+    const N=1<<n;
+    for(let m=0;m<N;m++){const p=[];for(let k=0;k<n;k++)p.push(((m>>k)&1)?1:-1);V.push(p);}
+    for(let a=0;a<N;a++)for(let k=0;k<n;k++){const b=a^(1<<k);if(b>a)E.push([a,b,k]);}
+  }else{
+    // cross-polytope : sommets ±e_k ; arêtes entre tous sommets sauf les paires opposées
+    for(let k=0;k<n;k++)for(const s of[1,-1]){const p=new Array(n).fill(0);p[k]=s;V.push(p);}
+    const M=V.length;
+    for(let a=0;a<M;a++)for(let b=a+1;b<M;b++){const ka=a>>1,kb=b>>1;if(ka!==kb)E.push([a,b,ka]);}
+  }
+  return {V,E};
+}
+function buildGeo(){geo=makeGeometry(st.n,st.shape);}
+
+/* ---------- Rotations : une par plan (i,j), donc sur tous les axes ---------- */
+function rotateAll(P,n){
+  for(const [i,j] of planesOf(n)){
+    const t=st.angles[key(i,j)];if(!t)continue;
+    const c=Math.cos(t),s=Math.sin(t);
+    for(const p of P){const a=p[i],b=p[j];p[i]=c*a-s*b;p[j]=s*a+c*b;}
+  }
+}
+
+/* ---------- Projection n → 3 → 2 en perspective ---------- */
+function project(p){
+  const q=p.slice();
+  while(q.length>3){
+    const w=q.pop();
+    const f=D/Math.max(0.2,D-w);
+    for(let i=0;i<q.length;i++)q[i]*=f;
+  }
+  while(q.length<3)q.push(0);
+  const z=q[2];
+  const f=D/Math.max(0.2,D-z);
+  return {x:q[0]*f,y:q[1]*f,z};
+}
+
+/* ---------- Rendu ---------- */
+function draw(){
+  const W=cv.width,H=cv.height;
+  ctx.clearRect(0,0,W,H);
+  const n=st.n;
+  const P=geo.V.map(v=>v.slice());
+  rotateAll(P,n);
+  const sc=Math.min(W,H)*0.16*st.zoom*(n<=3?1.25:1);
+  const cx=W/2,cy=H/2;
+  const pts=P.map(p=>{const q=project(p);return{x:cx+q.x*sc,y:cy-q.y*sc,z:q.z};});
+
+  ctx.lineCap='round';
+  for(const [a,b,ax] of geo.E){
+    const A=pts[a],B=pts[b];
+    const t=clamp01(((A.z+B.z)/2+2.5)/5);
+    ctx.strokeStyle=`hsla(${(ax*360/n+190)%360},90%,${60+t*12}%,${0.2+t*0.8})`;
+    ctx.lineWidth=(0.8+t*2)*dpr;
+    ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y);ctx.stroke();
+  }
+  for(const p of pts){
+    const t=clamp01((p.z+2.5)/5);
+    ctx.fillStyle=`rgba(255,255,255,${0.35+t*0.65})`;
+    ctx.beginPath();ctx.arc(p.x,p.y,(1.2+t*2)*dpr,0,Math.PI*2);ctx.fill();
+  }
+}
+
+let prev=performance.now();
+function loop(now){
+  const dt=Math.min(0.05,(now-prev)/1000);prev=now;
+  if(st.auto){
+    for(const [i,j] of planesOf(st.n)){
+      const k=key(i,j);
+      st.angles[k]=(st.angles[k]||0)+speedOf(i,j)*dt;
+    }
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+/* ---------- Interaction tactile / souris ---------- */
+const ptrs=new Map();let lastD=0;
+const dist=()=>{const [a,b]=[...ptrs.values()];return Math.hypot(a.x-b.x,a.y-b.y);};
+function hideHint(){document.getElementById('hint').classList.add('gone');}
+setTimeout(hideHint,9000);
+
+cv.addEventListener('pointerdown',e=>{
+  cv.setPointerCapture(e.pointerId);
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptrs.size===2)lastD=dist();
+  hideHint();
+});
+cv.addEventListener('pointermove',e=>{
+  const p=ptrs.get(e.pointerId);if(!p)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;
+  p.x=e.clientX;p.y=e.clientY;
+  if(ptrs.size===1){
+    // horizontal → plan A, vertical → plan B
+    st.angles[st.A]=(st.angles[st.A]||0)+dx*0.008;
+    st.angles[st.B]=(st.angles[st.B]||0)+dy*0.008;
+  }else if(ptrs.size===2){
+    // pincement → zoom
+    const d=dist();
+    if(lastD)st.zoom=Math.min(3,Math.max(0.3,st.zoom*d/lastD));
+    lastD=d;
+  }
+});
+const release=e=>{ptrs.delete(e.pointerId);lastD=0;};
+cv.addEventListener('pointerup',release);
+cv.addEventListener('pointercancel',release);
+
+/* ---------- Interface ---------- */
+const dimsEl=document.getElementById('dims');
+for(let n=2;n<=7;n++){
+  const b=document.createElement('button');
+  b.className='btn';b.dataset.n=n;b.textContent=n+'D';
+  dimsEl.appendChild(b);
+}
+dimsEl.onclick=e=>{const b=e.target.closest('button');if(b)setDim(+b.dataset.n);};
+
+document.getElementById('shape').onclick=e=>{
+  const b=e.target.closest('button');if(b)setShape(b.dataset.s);
+};
+
+function setDim(n){
+  st.n=n;
+  const P=planesOf(n);
+  st.A=key(...P[0]);
+  st.B=key(...P[P.length-1]);
+  buildGeo();refresh();
+}
+function setShape(s){st.shape=s;buildGeo();refresh();}
+
+function refresh(){
+  dimsEl.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.n===st.n));
+  document.querySelectorAll('#shape button').forEach(b=>b.classList.toggle('on',b.dataset.s===st.shape));
+  document.getElementById('title').textContent=st.n+'D · '+NAMES[st.shape][st.n];
+  document.getElementById('info').textContent=
+    `${geo.V.length} sommets · ${geo.E.length} arêtes · ${planesOf(st.n).length} plans de rotation`;
+  renderDrawer();
+}
+
+function renderDrawer(){
+  const box=document.getElementById('planes');
+  box.innerHTML='';
+  for(const [i,j] of planesOf(st.n)){
+    const k=key(i,j),sp=speedOf(i,j);
+    const row=document.createElement('div');
+    row.className='plane';
+    row.innerHTML=`<span class="lbl">${label(i,j)}</span>
+      <button class="pa ${st.A===k?'on':''}" data-k="${k}" data-r="A">A</button>
+      <button class="pb ${st.B===k?'on':''}" data-k="${k}" data-r="B">B</button>
+      <input type="range" min="-1" max="1" step="0.01" value="${sp}" data-k="${k}">
+      <span class="val">${sp.toFixed(2)}</span>`;
+    box.appendChild(row);
+  }
+}
+
+const planesEl=document.getElementById('planes');
+planesEl.addEventListener('click',e=>{
+  const b=e.target.closest('button[data-r]');if(!b)return;
+  if(b.dataset.r==='A')st.A=b.dataset.k;else st.B=b.dataset.k;
+  renderDrawer();
+});
+planesEl.addEventListener('input',e=>{
+  if(e.target.type!=='range')return;
+  const k=e.target.dataset.k;
+  st.speeds[k]=parseFloat(e.target.value);
+  e.target.parentElement.querySelector('.val').textContent=st.speeds[k].toFixed(2);
+});
+
+document.getElementById('gear').onclick=()=>document.getElementById('drawer').classList.toggle('hide');
+const playBtn=document.getElementById('play');
+playBtn.onclick=()=>{st.auto=!st.auto;playBtn.textContent=st.auto?'❚❚':'▶';};
+document.getElementById('reset').onclick=()=>{st.angles={};st.zoom=1;};
+
+/* ---------- Démarrage ---------- */
+buildGeo();
+refresh();
+requestAnimationFrame(loop);
+
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
+</body>
+</html>

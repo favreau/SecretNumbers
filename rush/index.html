@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#101116">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lia Rush</title>
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Courier New",Courier,monospace;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none}
+#wrap{position:fixed;inset:0}
+canvas{width:100%;height:100%;display:block}
+#hud{position:absolute;top:0;left:0;right:0;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;display:flex;justify-content:space-between;font-weight:bold;text-shadow:0 0 6px #ff3d7f;pointer-events:none}
+#touch{position:absolute;bottom:12px;left:0;right:0;display:none;justify-content:space-between;padding:0 14px calc(env(safe-area-inset-bottom,0px))}
+@media (pointer:coarse){#touch{display:flex}}
+#touch>div{display:flex;gap:10px}
+#touch button{width:68px;height:68px;border-radius:50%;border:2px solid #ff3d7f;background:rgba(40,0,60,.6);color:#fff;font:inherit;font-size:15px;touch-action:none}
+#touch .gas{background:rgba(255,61,127,.45)}
+#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(10,0,25,.72);text-align:center;padding:24px}
+#msg h1{font-size:clamp(30px,7vw,60px);margin:0 0 14px;color:#ffb347;text-shadow:0 0 14px #ff3d7f}
+#msg p{max-width:520px;line-height:1.5;color:#ffd6e8;margin:0}
+#msg button{margin-top:22px;padding:12px 28px;border:2px solid #ffb347;background:transparent;color:#ffb347;font:inherit;font-size:18px;cursor:pointer}
+.hidden{display:none!important}
+</style>
+<meta name="theme-color" content="#ff3d7f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lia Rush">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="hud"><span id="spd">0 km/h</span><span id="lap">Tour 1/3</span><span id="time">35.0</span></div>
+  <div id="touch">
+    <div><button data-k="L">◀</button><button data-k="R">▶</button></div>
+    <div><button data-k="B">FREIN</button><button class="gas" data-k="G">GAZ</button></div>
+  </div>
+  <div id="msg">
+    <h1 id="mt">Lia Rush</h1>
+    <p id="mp">Trois tours. Un chrono. Du trafic qui ne demande pas ton avis. Flèches ou ZQSD / WASD pour piloter, haut pour accélérer, bas pour freiner. Sur mobile, utilise les boutons.</p>
+    <button id="go">Démarrer</button>
+  </div>
+</div>
+
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let W=0,H=0;
+function resize(){const d=Math.min(devicePixelRatio||1,2);W=cv.width=Math.round(innerWidth*d);H=cv.height=Math.round(innerHeight*d);}
+addEventListener('resize',resize);resize();
+
+const SEG=200,ROAD=2000,CAM_H=1100,CAM_D=0.84,DRAW=200,N=1200,TL=N*SEG,CK=0.00022,HZ=0.42,MAX=260,LAPS=3,BONUS=18,START_TIME=35,NCARS=16;
+const GRASS=['#2d0a4e','#3b0f63'],ROADC=['#3c2b5a','#33224d'],RUMBLE=['#ff3d7f','#f5f5f5'];
+const TRAFFIC_COLORS=['#4fe3ff','#ffe066','#7bff9e','#ffffff','#ff9f43'];
+
+// Générateur pseudo-aléatoire déterministe
+let seed=2026;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+// Piste : courbure c et hauteur y, périodique pour que la boucle se referme
+const segs=[];
+while(segs.length<N){
+  const len=12+Math.floor(rnd()*40);
+  const c=rnd()<0.3?0:(rnd()*2-1)*9;
+  for(let k=0;k<len&&segs.length<N;k++){
+    const i=segs.length;
+    segs.push({c,y:520*Math.sin(2*Math.PI*3*i/N)+220*Math.sin(2*Math.PI*7*i/N),sp:[]});
+  }
+}
+segs.forEach((s,i)=>{
+  if(i%5===0){
+    s.sp.push({o:-1.5-rnd()*0.6,k:rnd()<0.5?'palm':'pine'});
+    s.sp.push({o:1.5+rnd()*0.6,k:rnd()<0.5?'palm':'pine'});
+  }
+});
+
+// Trafic : voitures qui roulent dans le même sens, à vitesse inférieure à la nôtre
+const cars=[];
+for(let k=0;k<NCARS;k++){
+  cars.push({z:rnd()*TL,off:(rnd()<0.5?-1:1)*(0.25+rnd()*0.4),spd:90+rnd()*50,col:TRAFFIC_COLORS[k%TRAFFIC_COLORS.length],hit:false});
+}
+
+// Projection : xr en unités de demi-route, d = distance à la caméra
+function P(xr,y,d,camX,camY){
+  const s=CAM_D/d;
+  return{x:W/2+s*(xr*ROAD-camX)*W/2,y:H*HZ+s*(camY-y)*H*(1-HZ),w:s*ROAD*W/2,s};
+}
+
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();ctx.fill();}
+function poly(pts,col){ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.closePath();ctx.fill();}
+
+function sprite(k,x,y,h){
+  if(h<3)return;
+  if(k==='palm'){
+    ctx.fillStyle='#5a2d1a';ctx.fillRect(x-h*.03,y-h*.7,h*.06,h*.7);
+    ctx.fillStyle='#2bd67b';ctx.beginPath();ctx.ellipse(x,y-h*.72,h*.32,h*.1,0,0,Math.PI*2);ctx.fill();
+  }else{
+    ctx.fillStyle='#3ef0d0';ctx.beginPath();ctx.moveTo(x,y-h);ctx.lineTo(x+h*.18,y);ctx.lineTo(x-h*.18,y);ctx.closePath();ctx.fill();
+  }
+}
+
+// Voiture de trafic vue de l'arrière, à l'échelle de la route à sa distance
+function trafficCar(x,y,w,col,brake){
+  const h=w*0.55;
+  ctx.fillStyle='#120321';ctx.fillRect(x-w*0.46,y-h*0.25,w*0.12,h*0.25);ctx.fillRect(x+w*0.34,y-h*0.25,w*0.12,h*0.25);
+  ctx.fillStyle=col;rr(x-w/2,y-h*0.7,w,h*0.6,w*0.07);
+  ctx.fillStyle='#2a0f4a';rr(x-w*0.34,y-h*1.0,w*0.68,h*0.36,w*0.06);
+  ctx.fillStyle=brake?'#ff2a2a':'#ff3d7f';
+  ctx.fillRect(x-w*0.44,y-h*0.5,w*0.18,h*0.1);ctx.fillRect(x+w*0.26,y-h*0.5,w*0.18,h*0.1);
+}
+
+// Notre voiture vue de haut-arrière : on devine le capot et le toit
+function drawCar(steer){
+  const cw=Math.min(W*0.36,520),ch=cw*0.5,x=W/2,y0=H*0.76,lean=steer*cw*0.04;
+  const rearTop=y0-ch*0.5,rearBot=y0;
+  // roues
+  ctx.fillStyle='#120321';
+  ctx.fillRect(x-cw*0.52,rearBot-ch*0.32,cw*0.1,ch*0.3);ctx.fillRect(x+cw*0.42,rearBot-ch*0.32,cw*0.1,ch*0.3);
+  // capot / pont vu de dessus (plus étroit vers l'avant, donc vers le haut)
+  poly([[x-cw/2,rearTop],[x+cw/2,rearTop],[x+cw*0.36+lean,rearTop-ch*0.42],[x-cw*0.36+lean,rearTop-ch*0.42]],'#c62a66');
+  // toit
+  poly([[x-cw*0.3+lean,rearTop-ch*0.4],[x+cw*0.3+lean,rearTop-ch*0.4],[x+cw*0.22+lean,rearTop-ch*0.66],[x-cw*0.22+lean,rearTop-ch*0.66]],'#2a0f4a');
+  // face arrière
+  ctx.fillStyle='#ff3d7f';rr(x-cw/2,rearTop,cw,rearBot-rearTop,cw*0.05);
+  ctx.fillStyle='#ffe066';
+  ctx.fillRect(x-cw*0.44,rearTop+ch*0.14,cw*0.2,ch*0.09);
+  ctx.fillRect(x+cw*0.24,rearTop+ch*0.14,cw*0.2,ch*0.09);
+  ctx.fillStyle='#120321';ctx.fillRect(x-cw*0.3,rearTop+ch*0.34,cw*0.6,ch*0.08);
+}
+
+let pos=0,speed=0,px=0,time=START_TIME,lap=0,run=false,prev=0,shake=0,steerNow=0;
+const keys={L:0,R:0,G:0,B:0};
+
+function draw(){
+  const base=Math.floor(pos/SEG)%N,pct=(pos%SEG)/SEG;
+  const camY=CAM_H+segs[base].y,camX=px*ROAD;
+  ctx.save();
+  if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+
+  // Ciel et soleil
+  const sky=ctx.createLinearGradient(0,0,0,H*HZ);
+  sky.addColorStop(0,'#0c0220');sky.addColorStop(.6,'#4a0d62');sky.addColorStop(1,'#ff5a8a');
+  ctx.fillStyle=sky;ctx.fillRect(-20,-20,W+40,H*HZ+40);
+  const R=Math.min(W,H)*0.2,sx=W/2,sy=H*HZ-R*0.35;
+  const sg=ctx.createLinearGradient(0,sy-R,0,sy+R);sg.addColorStop(0,'#ffe066');sg.addColorStop(1,'#ff3d7f');
+  ctx.fillStyle=sg;ctx.beginPath();ctx.arc(sx,sy,R,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#4a0d62';
+  for(let b=0;b<5;b++)ctx.fillRect(sx-R,sy+R*(0.1+b*0.18),2*R,R*(0.04+b*0.02));
+
+  // Segments visibles
+  const pts=[];let x=0,dx=-segs[base].c*CK*pct;
+  for(let n=0;n<DRAW;n++){
+    const i=(base+n)%N,s=segs[i],dn=(n-pct)*SEG;
+    const xn=x;x+=dx;dx+=s.c*CK;
+    if(dn<=0)continue;
+    pts.push({i,dn,xn,xf:x,yn:s.y,yf:segs[(i+1)%N].y,sp:s.sp});
+  }
+
+  // Voitures de trafic indexées par segment
+  const carsAt={};
+  for(const c of cars){
+    const rel=((c.z-pos)%TL+TL)%TL;
+    if(rel<=0||rel>=DRAW*SEG)continue;
+    const ci=Math.floor(c.z/SEG)%N;
+    (carsAt[ci]=carsAt[ci]||[]).push(c);
+  }
+
+  // Dessin du lointain au proche
+  for(let k=pts.length-1;k>=0;k--){
+    const q=pts[k];
+    const A=P(q.xn,q.yn,q.dn,camX,camY),B=P(q.xf,q.yf,q.dn+SEG,camX,camY);
+    const b=(q.i>>2)&1;
+    if(A.y<H){ctx.fillStyle=GRASS[b];ctx.fillRect(0,A.y,W,H-A.y);}
+    const quad=(col,r)=>{
+      ctx.fillStyle=col;ctx.beginPath();
+      ctx.moveTo(A.x-A.w*r,A.y);ctx.lineTo(A.x+A.w*r,A.y);
+      ctx.lineTo(B.x+B.w*r,B.y);ctx.lineTo(B.x-B.w*r,B.y);
+      ctx.closePath();ctx.fill();
+    };
+    quad(RUMBLE[b],1.12);
+    quad(ROADC[b],1);
+    if(q.i%8<4)quad('#ffffffaa',0.025);
+    for(const sp of q.sp){
+      const p=P(q.xn+sp.o,q.yn,q.dn,camX,camY);
+      sprite(sp.k,p.x,p.y,p.s*500*H*(1-HZ));
+    }
+    if(carsAt[q.i]){
+      for(const c of carsAt[q.i]){
+        const p=P(q.xn+c.off,q.yn,q.dn,camX,camY);
+        const cw=p.w*0.55;
+        if(cw>4)trafficCar(p.x,p.y,cw,c.col,false);
+      }
+    }
+  }
+
+  drawCar(steerNow);
+  ctx.restore();
+}
+
+function update(f){
+  if(!run)return;
+  const base=Math.floor(pos/SEG)%N;
+  const steer=keys.R-keys.L;
+  steerNow+=(steer-steerNow)*0.2*f;
+  if(keys.G)speed+=2.2*f;else speed-=0.6*f;
+  if(keys.B)speed-=4*f;
+  speed=Math.max(0,Math.min(MAX,speed));
+  const sp=speed/MAX;
+  px+=steer*0.03*(0.3+sp)*f;
+  px-=segs[base].c*0.0035*sp*f;
+  if(Math.abs(px)>1)speed=Math.min(speed,MAX*0.35);
+  px=Math.max(-1.3,Math.min(1.3,px));
+  pos+=speed*f;
+  time-=f/60;
+
+  // Trafic : avance, et collision si on le rattrape sur sa voie
+  for(const c of cars){
+    c.z=(c.z+c.spd*f)%TL;
+    if(c.hit)continue;
+    const rel=((c.z-pos)%TL+TL)%TL;
+    if(rel<SEG*1.6&&Math.abs(px-c.off)<0.3&&speed>0){
+      c.hit=true;speed*=0.3;time-=2;shake=18;
+    }
+  }
+
+  const nl=Math.floor(pos/TL);
+  if(nl>lap){lap=nl;time+=BONUS;if(lap>=LAPS)end(true);}
+  if(time<=0){time=0;end(false);}
+}
+
+function hud(){
+  document.getElementById('spd').textContent=Math.round(speed/MAX*280)+' km/h';
+  document.getElementById('lap').textContent='Tour '+Math.min(lap+1,LAPS)+'/'+LAPS;
+  document.getElementById('time').textContent=time.toFixed(1);
+}
+
+function end(win){
+  run=false;
+  document.getElementById('mt').textContent=win?'Arrivée !':'Game over';
+  document.getElementById('mp').textContent=win
+    ? 'Trois tours sans finir dans le décor, ni dans le camion. Franchement, pas mal pour un esprit limité.'
+    : 'Le chrono est à zéro. Même un palmier aurait fait mieux. Je ne te juge pas… enfin si.';
+  document.getElementById('go').textContent='Rejouer';
+  document.getElementById('msg').classList.remove('hidden');
+}
+
+function start(){
+  pos=0;speed=0;px=0;time=START_TIME;lap=0;prev=0;shake=0;steerNow=0;
+  cars.forEach(c=>{c.hit=false;});
+  run=true;
+  document.getElementById('msg').classList.add('hidden');
+}
+
+const MAP={ArrowLeft:'L',KeyA:'L',KeyQ:'L',ArrowRight:'R',KeyD:'R',ArrowUp:'G',KeyW:'G',KeyZ:'G',ArrowDown:'B',KeyS:'B'};
+addEventListener('keydown',e=>{
+  if(MAP[e.code]){keys[MAP[e.code]]=1;e.preventDefault();}
+  if((e.code==='Enter'||e.code==='Space')&&!run&&!document.getElementById('msg').classList.contains('hidden')){e.preventDefault();start();}
+});
+addEventListener('keyup',e=>{if(MAP[e.code])keys[MAP[e.code]]=0;});
+document.getElementById('go').onclick=start;
+document.querySelectorAll('#touch button').forEach(b=>{
+  const k=b.dataset.k;
+  b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=1;});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>{keys[k]=0;}));
+});
+
+let last=performance.now();
+function loop(t){
+  const dt=Math.min(50,t-last);last=t;
+  update(dt/16.67);
+  if(shake>0)shake=shake<1?0:shake*0.8;
+  draw();hud();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
+</body>
+</html>

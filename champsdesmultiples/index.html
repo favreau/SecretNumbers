@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#101116">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03010a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Champ des multiples</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#03010a;color:#fff;font-family:"DejaVu Sans",Verdana,Helvetica,Arial,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+body{display:flex;flex-direction:column}
+#hud{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:calc(env(safe-area-inset-top,0px) + 8px) 14px 4px;font-size:11px;font-weight:700;letter-spacing:.06em}
+#hud b{color:#ffff00}
+#opline{text-align:center;font-size:24px;font-weight:900;padding:4px 0;text-shadow:0 0 8px #000}
+#game{flex:1;min-height:0}
+#overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(4,2,14,.86);text-align:center;padding:24px}
+#overlay h1{font-size:30px;margin:0;color:#ffff00}
+#overlay p{margin:0;max-width:360px;line-height:1.6;font-size:13px}
+#go{padding:14px 32px;border:0;border-radius:14px;background:#ffff00;color:#0d0820;font:900 18px "DejaVu Sans",Verdana,sans-serif;cursor:pointer}
+.sw{display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:middle}
+.row{display:block;margin:4px 0;text-align:left}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="hud">
+  <span>NIVEAU <b id="lvl">1</b></span>
+  <span>TEMPS <b id="scr">0.0</b> s</span>
+  <span>VIES <b id="lives">3</b></span>
+  <span>RESTE <b id="left">0</b></span>
+  <span>TABLE <b id="tb">—</b></span>
+  <span>EFFET <b id="fx">—</b></span>
+</div>
+<div id="opline">—</div>
+<div id="game"></div>
+
+<div id="overlay">
+  <h1 id="ot">Champ des multiples</h1>
+  <p id="op">Tu es une bille de flipper lancée sur un tapis sans fin. Peins chaque case en roulant dessus et atteins le damier pour finir le niveau. Un trou te coûte une vie.<br>
+    <span style="display:inline-block;margin:8px 0">
+      <span class="row"><span class="sw" style="background:#dddd55"></span>Sable : saut automatique</span>
+      <span class="row"><span class="sw" style="background:#aa7733"></span>Brun : accélère</span>
+      <span class="row"><span class="sw" style="background:#00aa55"></span>Vert : ralentit</span>
+      <span class="row"><span class="sw" style="background:#f0f0f0"></span>Blanc : tremplin</span>
+      <span class="row"><span class="sw" style="background:#0088ff"></span>Bleu : super-saut</span>
+      <span class="row"><span class="sw" style="background:#88cc33"></span>Vert clair : pousse à gauche</span>
+      <span class="row"><span class="sw" style="background:#333399"></span>Bleu nuit : pousse à droite</span>
+      <span class="row"><span class="sw" style="background:#ffffff"></span>Damier : arrivée</span>
+    </span><br>
+    Chaque niveau annonce une table : prends les multiples dans l'ordre, un mauvais nombre remet la table à zéro.<br><br>
+    Flèches ou A-D pour bouger, Espace pour sauter, M pour couper le son. Sur téléphone : touche le tiers gauche ou droit de l'écran pour bouger, le centre pour sauter.</p>
+  <button id="go">JOUER</button>
+</div>
+
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
+</body>
+</html>

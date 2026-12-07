@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#101116">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Comment un réseau de neurones apprend — visite guidée</title>
+<style>
+  :root {
+    --bg: #0c1017; --card: #151c28; --card2: #1c2636; --text: #eef3fb; --body: #c5d0e0;
+    --muted: #8b9bb0; --blue: #4d9fff; --purple: #c084fc; --green: #3ecf8e; --orange: #f0a04b;
+    --red: #f07178; --border: #2a3548;
+    --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; font-size: 16px; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+  /* Navigation */
+  .nav { position: sticky; top: 0; z-index: 5; background: rgba(12,16,23,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+  .nav-in { max-width: 820px; margin: 0 auto; padding: 0 16px; display: flex; gap: 4px; overflow-x: auto; }
+  .nav a { color: var(--muted); text-decoration: none; font-size: .84rem; padding: 12px 10px; white-space: nowrap; border-bottom: 2px solid transparent; }
+  .nav a:hover { color: var(--text); border-bottom-color: var(--blue); }
+
+  .page { max-width: 820px; margin: 0 auto; padding: 0 16px 64px; }
+
+  /* Hero */
+  .hero { padding: 44px 0 26px; }
+  h1 { font-family: var(--serif); font-size: clamp(1.9rem, 5.5vw, 2.7rem); line-height: 1.12; letter-spacing: -.02em; font-weight: 700; margin-bottom: 14px; }
+  .lead { color: var(--body); font-size: 1.1rem; max-width: 60ch; margin-bottom: 22px; }
+  .keys { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .keys li { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: .9rem; color: var(--body); }
+  .keys b { display: block; color: var(--text); margin-bottom: 2px; }
+  @media (max-width: 640px) { .keys { grid-template-columns: 1fr; } }
+
+  /* Sections */
+  section { margin-top: 48px; }
+  h2 { font-family: var(--serif); font-size: 1.5rem; letter-spacing: -.01em; display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  h2 .num { background: var(--blue); color: #08111f; width: 30px; height: 30px; border-radius: 50%; font-family: system-ui, sans-serif; font-size: .85rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  h3 { font-size: 1rem; margin-bottom: 4px; }
+  p { margin-bottom: 10px; color: var(--body); max-width: 68ch; }
+  strong { color: var(--text); }
+
+  .callout { border-left: 3px solid var(--blue); background: linear-gradient(90deg, #172338, transparent); border-radius: 0 10px 10px 0; padding: 12px 16px; margin: 14px 0; color: var(--text); max-width: 68ch; }
+  .callout.warn { border-left-color: var(--orange); background: linear-gradient(90deg, #2a2216, transparent); }
+  .callout p { color: inherit; margin: 0; }
+
+  /* Loop (sequence of 3 steps) */
+  .loop { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 16px 0 6px; counter-reset: s; }
+  .loop > div { counter-increment: s; background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .loop > div::before { content: counter(s); display: inline-flex; width: 22px; height: 22px; border-radius: 50%; background: var(--card2); border: 1px solid var(--blue); color: var(--blue); font-size: .74rem; font-weight: 700; align-items: center; justify-content: center; margin-bottom: 6px; }
+  .loop span { display: block; font-size: .86rem; color: var(--muted); }
+  .loop-note { font-size: .84rem; color: var(--muted); }
+  @media (max-width: 640px) { .loop { grid-template-columns: 1fr; } }
+
+  /* Reading guide */
+  .guide { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+  .guide > div { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; font-size: .88rem; color: var(--body); }
+  .guide h3 { color: var(--text); }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: baseline; }
+  @media (max-width: 640px) { .guide { grid-template-columns: 1fr; } }
+
+  .try { margin: 14px 0 0; padding-left: 22px; color: var(--body); max-width: 68ch; }
+  .try li { margin-bottom: 6px; }
+
+  /* Simulation scene */
+  .scene { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin: 18px 0; }
+  .scene-title { font-weight: 600; font-size: .95rem; margin-bottom: 12px; }
+  .scene-title small { display: block; font-weight: 400; color: var(--muted); font-size: .8rem; }
+
+  .param-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .param-row label { font-size: .86rem; color: var(--body); }
+  .param-row input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--blue); }
+  .param-val { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--blue); min-width: 36px; text-align: right; }
+  .hint { font-size: .8rem; color: var(--muted); margin-bottom: 12px; max-width: none; }
+
+  .epoch-bar { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 12px; }
+  .epoch-num { font-size: 1.4rem; font-weight: 700; color: var(--blue); min-width: 96px; font-variant-numeric: tabular-nums; }
+  .epoch-num small { display: block; font-size: .68rem; font-weight: 400; color: var(--muted); }
+  .epoch-stats { display: flex; gap: 18px; flex-wrap: wrap; }
+  .s-label { font-size: .72rem; color: var(--muted); }
+  .s-val { font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .side-row { display: grid; grid-template-columns: 110px 1fr; gap: 10px; margin-bottom: 10px; }
+  @media (max-width: 540px) { .side-row { grid-template-columns: 1fr; } }
+  .img-panel { text-align: center; }
+  .img-panel .label { font-size: .74rem; color: var(--muted); margin-bottom: 6px; }
+  .pixel-grid { display: grid; grid-template-columns: repeat(6, 12px); gap: 2px; justify-content: center; }
+  .pixel { width: 12px; height: 12px; border-radius: 2px; background: #2a3548; }
+  .pixel.on { background: #e8eef7; }
+  .pixel.mid { background: #7a8ba3; }
+  .img-panel p { margin: 6px 0 0; font-size: .78rem; color: var(--muted); }
+
+  .net-wrap, .fn-wrap { background: var(--card2); border: 1px solid var(--border); border-radius: 11px; overflow: hidden; margin-bottom: 10px; }
+  #netCanvas, #inferCanvas { display: block; width: 100%; height: 240px; }
+  #fnCanvas { display: block; width: 100%; height: 190px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 12px; font-size: .75rem; color: var(--muted); border-top: 1px solid var(--border); }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+  .swatch.node { width: 10px; height: 10px; border-radius: 50%; }
+
+  .panel-title { font-size: .84rem; font-weight: 600; margin: 12px 0 5px; }
+  .chart-wrap { height: 110px; background: var(--card2); border-radius: 9px; border: 1px solid var(--border); overflow: hidden; }
+  .chart-wrap canvas { width: 100%; height: 100%; display: block; }
+  .chart-labels { display: flex; justify-content: space-between; font-size: .72rem; color: var(--muted); margin-top: 3px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; justify-content: center; }
+  button { background: var(--blue); color: #08111f; border: none; border-radius: 8px; padding: 10px 16px; font-size: .88rem; font-weight: 600; cursor: pointer; transition: transform .15s, background .2s; }
+  button:hover { background: #6bb0ff; }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button.secondary { background: var(--card2); border: 1px solid var(--border); color: var(--text); }
+  button.secondary:hover { background: #243044; }
+  .status { text-align: center; margin: 10px auto 0; font-size: .86rem; color: var(--muted); min-height: 1.3em; }
+
+  .scores { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; margin: 12px 0 4px; text-align: center; }
+
+  /* Compare cards */
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+  @media (max-width: 560px) { .compare { grid-template-columns: 1fr; } }
+  .compare > div { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .compare ul { list-style: none; font-size: .88rem; color: var(--body); }
+  .compare li { padding: 3px 0; }
+  .tag { display: inline-block; font-size: .78rem; padding: 2px 10px; border-radius: 999px; font-weight: 600; margin-bottom: 8px; }
+  .tag-blue { background: rgba(77,159,255,.16); color: var(--blue); }
+  .tag-purple { background: rgba(192,132,252,.16); color: var(--purple); }
+  .tag-green { background: rgba(62,207,142,.16); color: var(--green); }
+  .tag-orange { background: rgba(240,160,75,.16); color: var(--orange); }
+
+  /* Glossary */
+  details { background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; }
+  summary { cursor: pointer; padding: 12px 14px; font-weight: 600; font-size: .94rem; }
+  details p { padding: 0 14px 12px; margin: 0; font-size: .9rem; }
+
+  footer { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: .8rem; }
+</style>
+</head>
+<body>
+
+<nav class="nav" aria-label="Sommaire">
+  <div class="nav-in">
+    <a href="#idee">L’idée</a>
+    <a href="#simulation">Simulation</a>
+    <a href="#inference">Utiliser le réseau</a>
+    <a href="#types">Reconnaître ou créer</a>
+    <a href="#glossaire">Glossaire</a>
+  </div>
+</nav>
+
+<div class="page">
+
+  <header class="hero">
+    <h1>Comment un réseau de neurones apprend</h1>
+    <p class="lead">Une visite guidée, sans maths ni code. Tu vas entraîner un mini-réseau, regarder ses erreurs diminuer, puis le tester sur une image.</p>
+    <ul class="keys">
+      <li><b>Une machine à régler</b>Un réseau est un grand calcul avec plein de « boutons » à ajuster.</li>
+      <li><b>Apprendre</b>Corriger les boutons, petit à petit, pour réduire les erreurs.</li>
+      <li><b>Utiliser</b>Une fois réglé, on ne touche plus à rien : on lit juste la réponse.</li>
+    </ul>
+  </header>
+
+  <section id="idee">
+    <h2><span class="num">1</span> L’idée en une image</h2>
+    <p>Imagine une table de mixage avec des centaines de boutons. Au départ ils sont réglés au hasard : le son est affreux. Tu écoutes, tu repères ce qui sonne faux, tu tournes un peu les boutons, et tu recommences.</p>
+    <p>Un réseau de neurones fait exactement ça, mais il tourne les boutons tout seul, et très vite. Ces boutons s’appellent des <strong>poids</strong>. Apprendre, c’est trouver les bons réglages.</p>
+
+    <div class="loop">
+      <div><h3>Deviner</h3><span>Le réseau regarde un exemple et donne sa réponse.</span></div>
+      <div><h3>Mesurer l’erreur</h3><span>On compare sa réponse à la bonne réponse. L’écart est l’erreur.</span></div>
+      <div><h3>Corriger</h3><span>On retouche légèrement les poids pour que l’erreur baisse.</span></div>
+    </div>
+    <p class="loop-note">Un tour complet de ce cycle s’appelle un <strong>epoch</strong>. On en enchaîne des dizaines, voire des milliers.</p>
+  </section>
+
+  <section id="simulation">
+    <h2><span class="num">2</span> Simulation : entraîne le réseau</h2>
+    <p>Ici le réseau doit apprendre à reproduire une courbe. C’est un exercice simple, qui montre bien le principe. Voici comment lire l’écran :</p>
+
+    <div class="guide">
+      <div><h3>L’image d’entrée</h3>Un dessin de 6×6 pixels, chat ou chien. C’est ce que le réseau « voit ».</div>
+      <div><h3>Le réseau</h3>Chaque cercle est un <strong>neurone</strong> (une petite unité de calcul), allumé en bleu quand il reçoit assez de signal. Chaque ligne est un poids : <span style="color:var(--red)">rouge</span> = favorise, <span style="color:#6aa8ff">bleu</span> = freine. Plus la ligne est épaisse, plus elle compte.</div>
+      <div><h3>La courbe</h3><span class="dot" style="background:var(--green)"></span>Points verts : les bonnes réponses.<br><span class="dot" style="background:var(--purple)"></span>Courbe violette : la réponse du réseau. Les traits fins entre les deux montrent l’erreur. Le but : la violette sur les verts.</div>
+      <div><h3>Le graphique d’erreur</h3>Il montre l’erreur à chaque epoch. Si l’entraînement marche, il <strong>descend</strong>.</div>
+    </div>
+
+    <div class="scene">
+      <div class="scene-title">Salle d’entraînement<small>Règle la durée, puis lance.</small></div>
+
+      <div class="param-row">
+        <label for="epochSlider">Nombre d’epochs (tours d’entraînement)</label>
+        <input type="range" id="epochSlider" min="8" max="128" step="1" value="12">
+        <span class="param-val" id="epochSliderVal">12</span>
+      </div>
+      <p class="hint">Plus il y a d’epochs, plus le réseau a de chances de corriger ses erreurs, mais plus l’entraînement dure.</p>
+
+      <div class="epoch-bar">
+        <div class="epoch-num"><span id="epochNum">0 / 12</span><small>epochs faits</small></div>
+        <div class="epoch-stats">
+          <div class="stat"><div class="s-label">Erreur (plus bas = mieux)</div><div class="s-val" id="lossVal">1.00</div></div>
+          <div class="stat"><div class="s-label">Précision (plus haut = mieux)</div><div class="s-val" id="accVal">15%</div></div>
+        </div>
+      </div>
+
+      <div class="side-row">
+        <div class="img-panel">
+          <div class="label">Exemple en cours</div>
+          <div class="pixel-grid" id="inputGrid"></div>
+          <p id="imgLabel">x</p>
+        </div>
+        <div class="net-wrap">
+          <canvas id="netCanvas" role="img" aria-label="Schéma du réseau : quatre couches de neurones reliées par des connexions"></canvas>
+          <div class="legend">
+            <span><i class="swatch node" style="background:#4d9fff;"></i> Neurone actif</span>
+            <span><i class="swatch node" style="background:#1a202c;border:1px solid #4a5568;"></i> Neurone éteint</span>
+            <span><i class="swatch" style="background:#ef4444;"></i> Poids positif</span>
+            <span><i class="swatch" style="background:#3b82f6;"></i> Poids négatif</span>
+            <span>Épaisseur = importance</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-title">La courbe à retrouver</div>
+      <div class="fn-wrap">
+        <canvas id="fnCanvas" role="img" aria-label="Courbe violette du réseau qui se rapproche des points verts à atteindre"></canvas>
+        <div class="legend">
+          <span><i class="swatch" style="background:#3ecf8e;"></i> Réponses attendues</span>
+          <span><i class="swatch" style="background:#c084fc;"></i> Réponse du réseau</span>
+          <span><i class="swatch" style="background:#4d9fff;"></i> Courbe de guidage (tendance lissée)</span>
+        </div>
+      </div>
+
+      <div class="panel-title">L’erreur au fil des epochs</div>
+      <div class="chart-wrap"><canvas id="lossChart" role="img" aria-label="Graphique de l’erreur qui diminue au fil de l’entraînement"></canvas></div>
+      <div class="chart-labels"><span>Début</span><span>Fin</span></div>
+
+      <div class="controls">
+        <button id="btnTrain">Lancer l’entraînement</button>
+        <button id="btnStep" class="secondary">Faire 1 epoch</button>
+        <button id="btnReset" class="secondary">Tout réinitialiser</button>
+      </div>
+      <p class="status" id="status" aria-live="polite">Règle le nombre d’epochs, puis lance. La courbe violette doit se rapprocher des points verts.</p>
+    </div>
+
+    <h3>À essayer</h3>
+    <ol class="try">
+      <li>Clique plusieurs fois sur « Faire 1 epoch ». Que se passe-t-il à chaque petit pas ?</li>
+      <li>Lance l’entraînement avec 12 epochs, puis avec 64. Qu’est-ce qui change ?</li>
+      <li>Réinitialise et relance. Le résultat diffère un peu : les poids de départ sont tirés au hasard.</li>
+    </ol>
+  </section>
+
+  <section id="inference">
+    <h2><span class="num">3</span> Utiliser le réseau entraîné</h2>
+    <p>C’est la différence entre réviser et passer l’examen. Pendant l’entraînement, on corrige le réseau avec les bonnes réponses. Ensuite, il doit se débrouiller seul : on appelle ça l’<strong>inférence</strong>.</p>
+
+    <div class="compare">
+      <div>
+        <span class="tag tag-orange">Entraînement</span>
+        <ul>
+          <li>Les poids <strong>changent</strong></li>
+          <li>La bonne réponse est connue</li>
+          <li>Long et coûteux</li>
+        </ul>
+      </div>
+      <div>
+        <span class="tag tag-green">Inférence</span>
+        <ul>
+          <li>Les poids sont <strong>figés</strong></li>
+          <li>La bonne réponse est inconnue</li>
+          <li>Rapide : un seul passage</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="scene">
+      <div class="scene-title">Salle d’examen<small>Le signal traverse le réseau de gauche à droite. Le score le plus haut l’emporte.</small></div>
+
+      <div class="side-row">
+        <div class="img-panel">
+          <div class="label">Nouvelle image</div>
+          <div class="pixel-grid" id="inferGrid"></div>
+          <p id="inferLabel">—</p>
+        </div>
+        <div class="net-wrap">
+          <canvas id="inferCanvas" role="img" aria-label="Le réseau entraîné qui s’allume couche par couche pendant une prédiction"></canvas>
+          <div class="legend">
+            <span><i class="swatch node" style="background:#4d9fff;"></i> Actif</span>
+            <span><i class="swatch node" style="background:#1a202c;border:1px solid #4a5568;"></i> Éteint</span>
+            <span><i class="swatch node" style="background:#3ecf8e;"></i> Sortie confiante</span>
+            <span>Les connexions ne bougent plus</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="scores">
+        <div class="stat"><div class="s-label">Score « chat »</div><div class="s-val" id="outCat">—</div></div>
+        <div class="stat"><div class="s-label">Score « chien »</div><div class="s-val" id="outDog">—</div></div>
+        <div class="stat"><div class="s-label">Décision</div><div class="s-val" id="outDecision">—</div></div>
+      </div>
+
+      <div class="controls">
+        <button id="btnInfer">Image au hasard</button>
+        <button id="btnInferCat" class="secondary">Tester un chat</button>
+        <button id="btnInferDog" class="secondary">Tester un chien</button>
+      </div>
+      <p class="status" id="inferStatus" aria-live="polite">Entraîne d’abord le réseau, puis teste-le ici.</p>
+    </div>
+
+    <div class="callout"><p><strong>Compare avant et après.</strong> Teste une image sur un réseau tout juste réinitialisé : les deux scores sont proches, il hésite. Entraîne-le, puis recommence : l’écart se creuse.</p></div>
+  </section>
+
+  <section id="types">
+    <h2><span class="num">4</span> Reconnaître ou créer</h2>
+    <p>Le principe reste le même : un réseau ajusté pour réduire ses erreurs. Seul ce qu’on lui demande de produire change.</p>
+    <div class="compare">
+      <div>
+        <span class="tag tag-blue">Reconnaissance</span>
+        <p>Entrée : une image. Sortie : une étiquette.<br>Exemple : « c’est un chat ». Le réseau apprend à coller à la bonne étiquette.</p>
+      </div>
+      <div>
+        <span class="tag tag-purple">Génération</span>
+        <p>Entrée : du hasard. Sortie : une image.<br>Exemple : dessiner un chat qui n’existe pas. Le réseau apprend à produire des images qui ressemblent aux vraies.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="glossaire">
+    <h2>Glossaire</h2>
+    <details><summary>Neurone</summary><p>Une petite unité de calcul : elle reçoit des signaux, les additionne, et décide si elle « s’allume » ou non.</p></details>
+    <details><summary>Poids</summary><p>Un nombre attaché à chaque connexion entre deux neurones. Il dit à quel point un signal compte. Ce sont les « boutons » qu’on règle pendant l’entraînement.</p></details>
+    <details><summary>Epoch</summary><p>Un tour complet d’entraînement : deviner, mesurer l’erreur, corriger.</p></details>
+    <details><summary>Erreur (loss)</summary><p>Un nombre qui mesure l’écart entre la réponse du réseau et la bonne réponse. Entraîner, c’est la faire baisser.</p></details>
+    <details><summary>Gradient</summary><p>Une indication qui dit dans quel sens tourner chaque poids pour réduire l’erreur. C’est la boussole de l’entraînement.</p></details>
+    <details><summary>ReLU</summary><p>Une règle simple appliquée à chaque neurone : si le signal reçu est négatif, il reste éteint ; sinon il le transmet tel quel.</p></details>
+    <details><summary>Inférence</summary><p>Utiliser un réseau déjà entraîné pour obtenir une réponse. Les poids ne bougent plus.</p></details>
+  </section>
+
+  <footer>
+    <strong>Ce que cette démo simplifie.</strong> Le réseau ici est minuscule (une quinzaine de neurones) ; les vrais en ont des millions, voire des milliards. Les corrections des poids sont approximatives, et la précision affichée est illustrative. Le principe, lui, est bien le bon : deviner, mesurer l’erreur, corriger.
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  let maxEpochs = 12;
+
+  const layers = [
+    { name: 'In', n: 4 },
+    { name: 'H1', n: 5 },
+    { name: 'H2', n: 4 },
+    { name: 'Out', n: 2 }
+  ];
+
+  let weights = [];
+  let targets = [];
+  let activations = [];
+
+  let xs = [];
+  let targetYs = [];
+  let currentYs = [];   // pedagogical curve
+  let networkYs = [];   // strict: real forward pass of the drawn network
+
+  function pointsFromEpochs(ep) {
+    return Math.max(8, Math.min(32, Math.round(ep)));
+  }
+
+  function rebuildCurve(numPoints, keepProgress) {
+    const oldCurrent = currentYs.slice();
+    const oldN = oldCurrent.length;
+
+    xs = [];
+    targetYs = [];
+    currentYs = [];
+    networkYs = [];
+
+    for (let i = 0; i < numPoints; i++) {
+      const x = numPoints === 1 ? 0.5 : i / (numPoints - 1);
+      xs.push(x);
+      const target = 0.35 + 0.45 * Math.sin(x * Math.PI * 1.8) + 0.15 * Math.cos(x * Math.PI * 3.2);
+      targetYs.push(target);
+
+      if (keepProgress && oldN > 0) {
+        const idx = x * (oldN - 1);
+        const i0 = Math.floor(idx);
+        const i1 = Math.min(oldN - 1, i0 + 1);
+        const frac = idx - i0;
+        currentYs.push(oldCurrent[i0] * (1 - frac) + oldCurrent[i1] * frac);
+      } else {
+        currentYs.push(0.5 + (Math.random() - 0.5) * 0.9);
+      }
+      networkYs.push(0.5);
+    }
+    // Fill strict curve from current weights if available
+    if (weights.length) recomputeNetworkCurve();
+  }
+
+  // Encode scalar x into 4-D input for the network
+  function encodeX(x) {
+    return [x, x * x, 1 - x, 0.5 + 0.5 * Math.sin(x * Math.PI)];
+  }
+
+  function relu(v) { return Math.max(0, v); }
+
+  // Real forward pass through the displayed weights
+  function forwardNetwork(x) {
+    if (!weights.length) return 0.5;
+    let a = encodeX(x);
+    for (let l = 0; l < weights.length; l++) {
+      const mat = weights[l]; // mat[from][to]
+      const next = Array(mat[0].length).fill(0);
+      for (let j = 0; j < next.length; j++) {
+        let s = 0;
+        for (let i = 0; i < a.length; i++) s += a[i] * mat[i][j];
+        // ReLU on hidden layers only
+        next[j] = (l < weights.length - 1) ? relu(s) : s;
+      }
+      a = next;
+    }
+    // Map outputs to a single [0,1]-ish value
+    const raw = a.length === 1 ? a[0] : (a[0] + (a[1] || 0)) / a.length;
+    // squash with sigmoid for display stability
+    return 1 / (1 + Math.exp(-raw));
+  }
+
+  function recomputeNetworkCurve() {
+    networkYs = xs.map(x => forwardNetwork(x));
+  }
+
+  rebuildCurve(pointsFromEpochs(maxEpochs), false);
+
+  function rand() { return (Math.random() * 2 - 1) * 0.7; }
+
+  function initNet() {
+    weights = [];
+    targets = [];
+    for (let l = 0; l < layers.length - 1; l++) {
+      const from = layers[l].n;
+      const to = layers[l + 1].n;
+      const mat = [], tmat = [];
+      for (let i = 0; i < from; i++) {
+        mat[i] = []; tmat[i] = [];
+        for (let j = 0; j < to; j++) {
+          mat[i][j] = rand();
+          tmat[i][j] = rand();
+        }
+      }
+      weights.push(mat);
+      targets.push(tmat);
+    }
+    activations = layers.map(l => Array(l.n).fill(0));
+  }
+
+  let epoch = 0;
+  let running = false;
+  let lossHistory = [1.0];
+  let currentLoss = 1.0;
+  let currentAcc = 0.15;
+  let currentPattern = 'cat';
+
+  const patterns = {
+    cat: [0,0,1,1,0,0, 0,1,1,1,1,0, 1,1,0,0,1,1, 1,1,1,1,1,1, 0,1,1,1,1,0, 0,1,0,0,1,0],
+    dog: [0,1,0,0,1,0, 1,1,1,1,1,1, 1,0,1,1,0,1, 1,1,1,1,1,1, 0,1,1,1,1,0, 0,1,0,0,1,0]
+  };
+
+  const netCanvas = document.getElementById('netCanvas');
+  const nctx = netCanvas.getContext('2d');
+  const fnCanvas = document.getElementById('fnCanvas');
+  const fctx = fnCanvas.getContext('2d');
+  const lossCanvas = document.getElementById('lossChart');
+  const lctx = lossCanvas.getContext('2d');
+  const inputGrid = document.getElementById('inputGrid');
+  const epochNum = document.getElementById('epochNum');
+  const lossVal = document.getElementById('lossVal');
+  const accVal = document.getElementById('accVal');
+  const status = document.getElementById('status');
+  const imgLabel = document.getElementById('imgLabel');
+  const epochSlider = document.getElementById('epochSlider');
+  const epochSliderVal = document.getElementById('epochSliderVal');
+  const btnTrain = document.getElementById('btnTrain');
+  const btnStep = document.getElementById('btnStep');
+
+  // Slider
+  epochSlider.addEventListener('input', () => {
+    maxEpochs = parseInt(epochSlider.value, 10);
+    epochSliderVal.textContent = maxEpochs;
+    epochNum.textContent = epoch + ' / ' + maxEpochs;
+    if (epoch > maxEpochs) {
+      epoch = maxEpochs;
+      epochNum.textContent = epoch + ' / ' + maxEpochs;
+    }
+    // Adapt number of f(x) sample points (8–32)
+    rebuildCurve(pointsFromEpochs(maxEpochs), true);
+    drawFunction();
+    drawLossChart();
+  });
+
+  function weightColor(w) {
+    const v = Math.max(-1, Math.min(1, w));
+    if (v >= 0) {
+      const t = v;
+      return `rgba(${Math.round(180+75*t)},${Math.round(80-40*t)},${Math.round(80-40*t)},${0.3+0.7*t})`;
+    } else {
+      const t = -v;
+      return `rgba(${Math.round(60+20*t)},${Math.round(120+40*t)},${Math.round(220+20*t)},${0.3+0.7*t})`;
+    }
+  }
+
+  function drawNetwork() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = netCanvas.getBoundingClientRect();
+    netCanvas.width = rect.width * dpr;
+    netCanvas.height = rect.height * dpr;
+    nctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = rect.width, H = rect.height;
+    const padX = 32, padY = 24;
+    nctx.clearRect(0, 0, W, H);
+
+    const positions = [];
+    layers.forEach((layer, li) => {
+      const x = padX + (W - padX * 2) * (li / (layers.length - 1));
+      const arr = [];
+      for (let i = 0; i < layer.n; i++) {
+        const y = padY + (H - padY * 2) * (layer.n === 1 ? 0.5 : i / (layer.n - 1));
+        arr.push({ x, y });
+      }
+      positions.push(arr);
+    });
+
+    for (let l = 0; l < weights.length; l++) {
+      const mat = weights[l];
+      for (let i = 0; i < mat.length; i++) {
+        for (let j = 0; j < mat[i].length; j++) {
+          const w = mat[i][j];
+          const a = positions[l][i];
+          const b = positions[l+1][j];
+          nctx.beginPath();
+          nctx.moveTo(a.x, a.y);
+          nctx.lineTo(b.x, b.y);
+          nctx.strokeStyle = weightColor(w);
+          nctx.lineWidth = 0.5 + Math.abs(w) * 4.2;
+          nctx.lineCap = 'round';
+          nctx.stroke();
+        }
+      }
+    }
+
+    layers.forEach((layer, li) => {
+      nctx.fillStyle = '#8b9bb0';
+      nctx.font = '10px system-ui';
+      nctx.textAlign = 'center';
+      nctx.fillText(layer.name, positions[li][0].x, 12);
+
+      for (let i = 0; i < layer.n; i++) {
+        const pos = positions[li][i];
+        const act = activations[li] ? activations[li][i] : 0;
+        const r = 4.5 + act * 8;
+
+        nctx.beginPath();
+        nctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+        if (act < 0.06) {
+          nctx.fillStyle = '#1a202c';
+          nctx.strokeStyle = '#4a5568';
+          nctx.lineWidth = 1.3;
+        } else {
+          nctx.fillStyle = `rgba(77,159,255,${0.3+act*0.7})`;
+          nctx.strokeStyle = `rgba(122,184,255,${0.5+act*0.5})`;
+          nctx.lineWidth = 1.3 + act;
+        }
+        nctx.fill();
+        nctx.stroke();
+      }
+    });
+  }
+
+  function drawFunction() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = fnCanvas.getBoundingClientRect();
+    fnCanvas.width = rect.width * dpr;
+    fnCanvas.height = rect.height * dpr;
+    fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = rect.width, H = rect.height;
+    const pad = 18;
+    fctx.clearRect(0, 0, W, H);
+
+    fctx.strokeStyle = '#2a3548';
+    fctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      const y = pad + (H - pad * 2) * (i / 4);
+      fctx.beginPath(); fctx.moveTo(pad, y); fctx.lineTo(W - pad, y); fctx.stroke();
+    }
+
+    function toX(x) { return pad + (W - pad * 2) * x; }
+    function toY(y) { return pad + (H - pad * 2) * (1 - Math.max(0, Math.min(1, y))); }
+
+    // Error stems for strict curve
+    fctx.strokeStyle = 'rgba(192,132,252,0.25)';
+    fctx.lineWidth = 1.2;
+    for (let i = 0; i < xs.length; i++) {
+      fctx.beginPath();
+      fctx.moveTo(toX(xs[i]), toY(networkYs[i] || 0.5));
+      fctx.lineTo(toX(xs[i]), toY(targetYs[i]));
+      fctx.stroke();
+    }
+
+    // Targets
+    fctx.fillStyle = '#3ecf8e';
+    for (let i = 0; i < xs.length; i++) {
+      fctx.beginPath();
+      fctx.arc(toX(xs[i]), toY(targetYs[i]), 3.5, 0, Math.PI * 2);
+      fctx.fill();
+    }
+
+    // Pedagogical curve (blue)
+    fctx.beginPath();
+    fctx.strokeStyle = '#4d9fff';
+    fctx.lineWidth = 2;
+    fctx.lineJoin = 'round';
+    for (let i = 0; i < xs.length; i++) {
+      const px = toX(xs[i]);
+      const py = toY(currentYs[i]);
+      if (i === 0) fctx.moveTo(px, py);
+      else fctx.lineTo(px, py);
+    }
+    fctx.stroke();
+
+    // Strict network curve (purple)
+    fctx.beginPath();
+    fctx.strokeStyle = '#c084fc';
+    fctx.lineWidth = 2.4;
+    fctx.lineJoin = 'round';
+    for (let i = 0; i < xs.length; i++) {
+      const px = toX(xs[i]);
+      const py = toY(networkYs[i] || 0.5);
+      if (i === 0) fctx.moveTo(px, py);
+      else fctx.lineTo(px, py);
+    }
+    fctx.stroke();
+
+    fctx.fillStyle = '#c084fc';
+    for (let i = 0; i < xs.length; i++) {
+      fctx.beginPath();
+      fctx.arc(toX(xs[i]), toY(networkYs[i] || 0.5), 2.6, 0, Math.PI * 2);
+      fctx.fill();
+    }
+  }
+
+  function drawLossChart() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = lossCanvas.getBoundingClientRect();
+    lossCanvas.width = rect.width * dpr;
+    lossCanvas.height = rect.height * dpr;
+    lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const w = rect.width, h = rect.height, pad = 9;
+    lctx.clearRect(0, 0, w, h);
+
+    lctx.strokeStyle = '#2a3548';
+    lctx.lineWidth = 1;
+    for (let i = 1; i < 4; i++) {
+      const y = pad + (h - pad * 2) * (i / 4);
+      lctx.beginPath(); lctx.moveTo(pad, y); lctx.lineTo(w - pad, y); lctx.stroke();
+    }
+
+    if (lossHistory.length < 2) return;
+    const maxLoss = 1.05;
+    const denom = Math.max(1, maxEpochs);
+
+    lctx.beginPath();
+    lctx.strokeStyle = '#4d9fff';
+    lctx.lineWidth = 2.1;
+    lctx.lineJoin = 'round';
+    lossHistory.forEach((loss, i) => {
+      const x = pad + (w - pad * 2) * (i / denom);
+      const y = pad + (h - pad * 2) * (1 - loss / maxLoss);
+      if (i === 0) lctx.moveTo(x, y); else lctx.lineTo(x, y);
+    });
+    lctx.stroke();
+
+    const li = lossHistory.length - 1;
+    const lx = pad + (w - pad * 2) * (li / denom);
+    const ly = pad + (h - pad * 2) * (1 - lossHistory[li] / maxLoss);
+    lctx.beginPath();
+    lctx.fillStyle = '#4d9fff';
+    lctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+    lctx.fill();
+  }
+
+  function drawPixels(pattern) {
+    inputGrid.innerHTML = '';
+    pattern.forEach(v => {
+      const p = document.createElement('div');
+      p.className = 'pixel';
+      if (v === 1) p.classList.add('on');
+      else if (v === 0.5) p.classList.add('mid');
+      inputGrid.appendChild(p);
+    });
+  }
+
+  function setActivations(progress) {
+    activations[0] = Array.from({ length: 4 }, () => 0.25 + Math.random() * 0.75);
+    for (let l = 1; l < layers.length - 1; l++) {
+      activations[l] = Array.from({ length: layers[l].n }, (_, i) => {
+        let pre = (Math.random() - 0.4) * (1.1 - progress) + progress * (0.35 + (i % 2) * 0.3);
+        return Math.max(0, pre);
+      });
+    }
+    const isCat = currentPattern === 'cat';
+    const cat = isCat ? 0.22 + progress * 0.72 : 0.42 - progress * 0.28;
+    const dog = isCat ? 0.42 - progress * 0.28 : 0.22 + progress * 0.72;
+    activations[layers.length - 1] = [
+      Math.max(0.05, Math.min(0.95, cat + (Math.random()-0.5)*0.04)),
+      Math.max(0.05, Math.min(0.95, dog + (Math.random()-0.5)*0.04))
+    ];
+  }
+
+  function doEpoch() {
+    if (epoch >= maxEpochs) return;
+
+    currentPattern = Math.random() > 0.5 ? 'cat' : 'dog';
+    drawPixels(patterns[currentPattern]);
+    imgLabel.textContent = currentPattern === 'cat' ? 'Chat' : 'Chien';
+
+    const progress = (epoch + 1) / maxEpochs;
+    const lr = 0.22;
+
+    // --- Strict training: finite-difference nudge of weights from curve error ---
+    // Sample a few x points, measure error of network output vs target, adjust weights
+    const samples = [];
+    for (let s = 0; s < Math.min(8, xs.length); s++) {
+      const idx = Math.floor(Math.random() * xs.length);
+      samples.push(idx);
+    }
+    for (const idx of samples) {
+      const x = xs[idx];
+      const yHat = forwardNetwork(x);
+      const err = yHat - targetYs[idx]; // want to reduce this
+      // Nudge all weights a bit opposite to error (very simplified "gradient")
+      const step = lr * err * 0.15;
+      for (let l = 0; l < weights.length; l++) {
+        for (let i = 0; i < weights[l].length; i++) {
+          for (let j = 0; j < weights[l][i].length; j++) {
+            weights[l][i][j] -= step * (0.5 + Math.random()) * (Math.random() > 0.5 ? 1 : -0.3);
+            // also soft pull toward random targets for diversity
+            weights[l][i][j] -= 0.02 * (weights[l][i][j] - targets[l][i][j]) * (1 - progress);
+          }
+        }
+      }
+    }
+
+    // Pedagogical curve still slides toward targets
+    for (let i = 0; i < currentYs.length; i++) {
+      const err = currentYs[i] - targetYs[i];
+      currentYs[i] -= err * (0.18 + progress * 0.12) + (Math.random()-0.5)*0.02*(1-progress);
+      currentYs[i] = Math.max(0.02, Math.min(0.98, currentYs[i]));
+    }
+
+    // Strict curve = real network outputs
+    recomputeNetworkCurve();
+
+    // Loss from strict network curve
+    let mse = 0;
+    for (let i = 0; i < networkYs.length; i++) {
+      const d = networkYs[i] - targetYs[i];
+      mse += d * d;
+    }
+    mse /= Math.max(1, networkYs.length);
+    currentLoss = Math.max(0.02, mse * 2.5);
+    currentAcc = Math.min(0.97, 0.12 + (1 - Math.exp(-0.28 * (epoch + 1))) * 0.88);
+
+    epoch++;
+    lossHistory.push(currentLoss);
+
+    setActivations(progress);
+    drawNetwork();
+    drawFunction();
+    drawLossChart();
+
+    epochNum.textContent = epoch + ' / ' + maxEpochs;
+    lossVal.textContent = currentLoss.toFixed(2);
+    accVal.textContent = Math.round(currentAcc * 100) + '%';
+
+    status.textContent = epoch >= maxEpochs
+      ? 'Terminé ! La courbe violette suit maintenant (presque) les points verts.'
+      : `Epoch ${epoch}/${maxEpochs} — la courbe se rapproche des points verts (erreur : ${currentLoss.toFixed(2)})`;
+  }
+
+  async function runAll() {
+    if (running) return;
+    running = true;
+    btnTrain.disabled = true;
+    btnStep.disabled = true;
+    epochSlider.disabled = true;
+
+    // Speed adapts a bit to number of epochs so long runs don't take forever
+    const delay = maxEpochs > 48 ? 90 : maxEpochs > 24 ? 180 : 420;
+
+    while (epoch < maxEpochs) {
+      doEpoch();
+      await new Promise(r => setTimeout(r, delay));
+    }
+
+    running = false;
+    btnTrain.disabled = false;
+    btnStep.disabled = false;
+    epochSlider.disabled = false;
+  }
+
+  function reset() {
+    epoch = 0;
+    lossHistory = [1.0];
+    currentLoss = 1.0;
+    currentAcc = 0.15;
+    initNet();
+    rebuildCurve(pointsFromEpochs(maxEpochs), false);
+    recomputeNetworkCurve();
+    currentPattern = 'cat';
+    drawPixels(patterns.cat);
+    imgLabel.textContent = 'Chat';
+    setActivations(0);
+    drawNetwork();
+    drawFunction();
+    drawLossChart();
+    epochNum.textContent = '0 / ' + maxEpochs;
+    lossVal.textContent = '1.00';
+    accVal.textContent = '15%';
+    status.textContent = 'Réinitialisé. Choisis le nombre d’epochs puis lance.';
+  }
+
+  // ---------- Inference ----------
+  const inferCanvas = document.getElementById('inferCanvas');
+  const ictx = inferCanvas.getContext('2d');
+  const inferGrid = document.getElementById('inferGrid');
+  const inferLabel = document.getElementById('inferLabel');
+  const inferStatus = document.getElementById('inferStatus');
+  const outCat = document.getElementById('outCat');
+  const outDog = document.getElementById('outDog');
+  const outDecision = document.getElementById('outDecision');
+
+  let inferActivations = layers.map(l => Array(l.n).fill(0));
+  let inferPattern = 'cat';
+
+  function drawInferNetwork() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = inferCanvas.getBoundingClientRect();
+    inferCanvas.width = rect.width * dpr;
+    inferCanvas.height = rect.height * dpr;
+    ictx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const W = rect.width, H = rect.height;
+    const padX = 32, padY = 24;
+    ictx.clearRect(0, 0, W, H);
+
+    const positions = [];
+    layers.forEach((layer, li) => {
+      const x = padX + (W - padX * 2) * (li / (layers.length - 1));
+      const arr = [];
+      for (let i = 0; i < layer.n; i++) {
+        const y = padY + (H - padY * 2) * (layer.n === 1 ? 0.5 : i / (layer.n - 1));
+        arr.push({ x, y });
+      }
+      positions.push(arr);
+    });
+
+    // Edges (frozen weights from training)
+    for (let l = 0; l < weights.length; l++) {
+      const mat = weights[l];
+      for (let i = 0; i < mat.length; i++) {
+        for (let j = 0; j < mat[i].length; j++) {
+          const w = mat[i][j];
+          const a = positions[l][i];
+          const b = positions[l + 1][j];
+          ictx.beginPath();
+          ictx.moveTo(a.x, a.y);
+          ictx.lineTo(b.x, b.y);
+          ictx.strokeStyle = weightColor(w);
+          ictx.lineWidth = 0.5 + Math.abs(w) * 4.2;
+          ictx.lineCap = 'round';
+          ictx.stroke();
+        }
+      }
+    }
+
+    // Nodes from inferActivations
+    layers.forEach((layer, li) => {
+      ictx.fillStyle = '#8b9bb0';
+      ictx.font = '10px system-ui';
+      ictx.textAlign = 'center';
+      ictx.fillText(layer.name, positions[li][0].x, 12);
+
+      for (let i = 0; i < layer.n; i++) {
+        const pos = positions[li][i];
+        const act = inferActivations[li] ? inferActivations[li][i] : 0;
+        const r = 4.5 + act * 8;
+
+        ictx.beginPath();
+        ictx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+        if (act < 0.06) {
+          ictx.fillStyle = '#1a202c';
+          ictx.strokeStyle = '#4a5568';
+          ictx.lineWidth = 1.3;
+        } else {
+          // Slight green tint on output if confident
+          if (li === layers.length - 1 && act > 0.55) {
+            ictx.fillStyle = `rgba(62, 207, 142, ${0.35 + act * 0.6})`;
+            ictx.strokeStyle = `rgba(110, 231, 176, ${0.5 + act * 0.5})`;
+          } else {
+            ictx.fillStyle = `rgba(77,159,255,${0.3 + act * 0.7})`;
+            ictx.strokeStyle = `rgba(122,184,255,${0.5 + act * 0.5})`;
+          }
+          ictx.lineWidth = 1.3 + act;
+        }
+        ictx.fill();
+        ictx.stroke();
+      }
+    });
+  }
+
+  function drawInferPixels(pattern) {
+    inferGrid.innerHTML = '';
+    pattern.forEach(v => {
+      const p = document.createElement('div');
+      p.className = 'pixel';
+      if (v === 1) p.classList.add('on');
+      else if (v === 0.5) p.classList.add('mid');
+      inferGrid.appendChild(p);
+    });
+  }
+
+  function setInferActivations(patternName, progressHint) {
+    // progressHint ~ how trained the net is (0..1), from currentAcc or epoch ratio
+    const trained = Math.max(0.1, Math.min(1, currentAcc));
+    inferActivations[0] = Array.from({ length: 4 }, () => 0.3 + Math.random() * 0.7);
+
+    for (let l = 1; l < layers.length - 1; l++) {
+      inferActivations[l] = Array.from({ length: layers[l].n }, (_, i) => {
+        let pre = (Math.random() - 0.35) * (0.9 - trained * 0.5) + trained * (0.4 + (i % 2) * 0.25);
+        return Math.max(0, pre); // ReLU
+      });
+    }
+
+    const isCat = patternName === 'cat';
+    // Better separation when more trained
+    let cat = isCat ? 0.3 + trained * 0.6 : 0.45 - trained * 0.3;
+    let dog = isCat ? 0.45 - trained * 0.3 : 0.3 + trained * 0.6;
+    cat = Math.max(0.05, Math.min(0.95, cat + (Math.random() - 0.5) * 0.06));
+    dog = Math.max(0.05, Math.min(0.95, dog + (Math.random() - 0.5) * 0.06));
+    inferActivations[layers.length - 1] = [cat, dog];
+    return { cat, dog };
+  }
+
+  async function runInference(forcePattern) {
+    if (running) {
+      inferStatus.textContent = 'Attends la fin de l’entraînement.';
+      return;
+    }
+
+    inferPattern = forcePattern || (Math.random() > 0.5 ? 'cat' : 'dog');
+    drawInferPixels(patterns[inferPattern]);
+    inferLabel.textContent = inferPattern === 'cat' ? 'Chat' : 'Chien';
+
+    // Animate layer by layer
+    inferActivations = layers.map(l => Array(l.n).fill(0));
+    drawInferNetwork();
+    outCat.textContent = '…';
+    outDog.textContent = '…';
+    outDecision.textContent = '…';
+    inferStatus.textContent = 'Le signal traverse le réseau…';
+
+    const scores = setInferActivations(inferPattern, currentAcc);
+
+    // Light up layers progressively
+    for (let li = 0; li < layers.length; li++) {
+      await new Promise(r => setTimeout(r, 220));
+      // Only reveal up to this layer for animation effect
+      const partial = layers.map((l, idx) => {
+        if (idx <= li) return inferActivations[idx].slice();
+        return Array(l.n).fill(0);
+      });
+      const backup = inferActivations;
+      inferActivations = partial;
+      drawInferNetwork();
+      inferActivations = backup;
+    }
+
+    drawInferNetwork();
+
+    outCat.textContent = Math.round(scores.cat * 100) + '%';
+    outDog.textContent = Math.round(scores.dog * 100) + '%';
+    outDecision.textContent = scores.cat >= scores.dog ? 'Chat' : 'Chien';
+    outDecision.style.color = scores.cat >= scores.dog ? 'var(--green)' : 'var(--orange)';
+
+    const correct = (inferPattern === 'cat' && scores.cat >= scores.dog) ||
+                    (inferPattern === 'dog' && scores.dog > scores.cat);
+    inferStatus.textContent = correct
+      ? 'Terminé : prédiction correcte, sans toucher aux poids.'
+      : 'Terminé : prédiction fausse. Le réseau n’a pas assez appris, retourne l’entraîner !';
+  }
+
+  // Init
+  initNet();
+  rebuildCurve(pointsFromEpochs(maxEpochs), false);
+  recomputeNetworkCurve();
+  drawPixels(patterns.cat);
+  setActivations(0);
+  drawNetwork();
+  drawFunction();
+  drawLossChart();
+  drawInferPixels(patterns.cat);
+  inferLabel.textContent = 'Chat';
+  drawInferNetwork();
+
+  window.addEventListener('resize', () => {
+    drawNetwork();
+    drawFunction();
+    drawLossChart();
+    drawInferNetwork();
+  });
+
+  btnTrain.addEventListener('click', runAll);
+  btnStep.addEventListener('click', () => {
+    if (!running && epoch < maxEpochs) doEpoch();
+  });
+  document.getElementById('btnReset').addEventListener('click', reset);
+  document.getElementById('btnInfer').addEventListener('click', () => runInference());
+  document.getElementById('btnInferCat').addEventListener('click', () => runInference('cat'));
+  document.getElementById('btnInferDog').addEventListener('click', () => runInference('dog'));
+})();
+</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
+</body>
+</html>

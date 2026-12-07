@@ -1,0 +1,20 @@
+{
+  "name": "Comment un réseau de neurones apprend — visite guidée",
+  "short_name": "Comment un réseau de neu",
+  "description": "Comment un réseau de neurones apprend — visite guidée",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#101116",
+  "theme_color": "#101116",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

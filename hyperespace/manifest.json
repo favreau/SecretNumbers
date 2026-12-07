@@ -1,0 +1,20 @@
+{
+  "name": "Hyperespace — Visualiseur de dimensions",
+  "short_name": "Hyperespace — Visualiseu",
+  "description": "Hyperespace — Visualiseur de dimensions",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#101116",
+  "theme_color": "#101116",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

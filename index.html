@@ -21,10 +21,13 @@
     .intro { max-width:355px; margin:0 0 3px; color:#b0afb9; font-size:14px; line-height:1.75; }
     .toolbar { display:flex; align-items:center; justify-content:space-between; border-top:1px solid var(--line); padding:15px 1px 18px; color:#8f8e98; font:11px 'DM Mono',monospace; letter-spacing:.08em; text-transform:uppercase; }
     .toolbar b { color:#d7d4dc; font-weight:400; }
+    .category { margin:0 0 34px; }
+    .category-title { display:flex;align-items:center;gap:12px;margin:0 0 14px;color:#d9d2ec;font-size:18px;letter-spacing:-.03em; }
+    .category-title:after { content:"";height:1px;flex:1;background:var(--line); }
     .games { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
     .card { min-width:0; overflow:hidden; text-decoration:none; color:inherit; background:linear-gradient(145deg,rgba(255,255,255,.065),rgba(255,255,255,.025)); border:1px solid var(--line); border-radius:16px; transition:transform .22s,border-color .22s,box-shadow .22s; }
     .card:hover,.card:focus-visible { transform:translateY(-5px); border-color:rgba(196,171,255,.55); box-shadow:0 14px 35px #0005; outline:none; }
-    .preview { height:166px; position:relative; overflow:hidden; display:grid; place-items:center; isolation:isolate; background:#191923; }
+    .preview { height:150px; position:relative; overflow:hidden; display:grid; place-items:center; isolation:isolate; background:#191923; }
     .preview:after { content:""; position:absolute; inset:0; z-index:2; background:linear-gradient(180deg,transparent 55%,rgba(13,14,20,.35)); pointer-events:none; }
     .meta { padding:15px 16px 17px; }
     .meta-top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
@@ -97,12 +100,29 @@
     .weather-sun { position:absolute; top:37px; left:calc(50% - 31px); width:62px;height:62px;border-radius:50%;background:#eaff9c;box-shadow:0 0 35px 12px #eaff9c77; }
     .weather-cloud { position:absolute; z-index:1; width:88px;height:25px;border-radius:30px;background:#f4fff0;top:91px;left:calc(50% - 44px);box-shadow:17px -14px 0 1px #f4fff0,-16px -8px 0 -2px #f4fff0; }
     .weather-gauge { position:absolute;bottom:20px;right:18px;padding:7px 10px;border:1px solid #ffffff66;border-radius:9px;background:#112b3566;color:#f7ffe2;font:11px 'DM Mono',monospace; }
+    .sail { background:linear-gradient(#79cce5,#d7f0e9 65%,#3887a2 65%); }
+    .sail:before { content:"";position:absolute;bottom:43px;left:calc(50% - 2px);height:72px;border-left:3px solid #fff; }
+    .sail:after { content:"";position:absolute;bottom:48px;left:50%;border-left:0 solid transparent;border-right:51px solid transparent;border-bottom:66px solid #fff2d6;filter:drop-shadow(0 2px 6px #16445b66); }
+    .hspace { background:radial-gradient(ellipse at 50% 50%,#263d79,#100f29 65%,#070812); }
+    .hspace:before { content:"✦　·　✧　·　✦";color:#b8d5ff;font-size:20px;letter-spacing:7px;text-shadow:0 0 15px #8ce2ff; }
+    .neurons { background:radial-gradient(ellipse at 50% 50%,#173b42,#101625 70%); }
+    .neurons:before { content:"●──●──●";color:#86ffe0;font-size:24px;letter-spacing:2px;text-shadow:0 0 14px #4cefc4; }
+    .circle-art { background:radial-gradient(circle at 50% 50%,#39443f,#141b1a); }
+    .circle-art:before { content:"◉";color:#e4ffb2;font-size:84px;text-shadow:0 0 24px #aaf26a88; }
+    .retro { background:radial-gradient(ellipse at 50% 45%,#34487a,#17152d 66%,#101116); }
+    .retro:before { content:"";position:absolute;left:calc(50% - 35px);top:calc(50% - 27px);width:70px;height:54px;border:2px solid #90caff;border-radius:12px 12px 18px 18px;background:linear-gradient(145deg,#607cc0,#292b5c);box-shadow:0 0 22px #65baff88,inset 0 0 16px #b4e1ff33;clip-path:polygon(15% 0,85% 0,100% 30%,92% 100%,8% 100%,0 30%); }
+    .retro:after { content:"••";position:absolute;left:calc(50% - 15px);top:calc(50% - 17px);color:#e4ffb0;font:800 23px 'DM Mono',monospace;letter-spacing:7px;text-shadow:0 0 11px #d5ff78; }
+    .drone-eye { position:absolute;z-index:1;right:23%;top:31%;width:17px;height:17px;border-radius:50%;background:#ff675f;box-shadow:0 0 10px 4px #ff514f99,0 0 28px 9px #ff514f55; }
+    .iris { background:radial-gradient(circle at 50% 50%,#227c88,#10192c 72%); }
+    .iris:before { content:"✿";color:#afffea;font-size:68px;text-shadow:0 0 25px #5effeb; }
+    .rush { background:linear-gradient(145deg,#42247b,#17142d); }
+    .rush:before { content:"↗";color:#ffdc76;font-size:82px;font-weight:800;text-shadow:0 0 24px #f06cff; }
     .puzzle { display:grid;grid-template-columns:repeat(3,45px);gap:7px;transform:rotate(-7deg); }
     .puzzle i { display:grid;place-items:center;height:43px;border:1px solid #ffffff35;border-radius:9px;background:#ffffff12;font-style:normal;font-size:22px;box-shadow:0 5px 12px #08071b55; }
     .puzzle i:nth-child(5) { border:1px dashed #ffdf78;background:#ffdf7819;opacity:.72; }
     footer { margin-top:27px; text-align:center; color:#696974; font:10px 'DM Mono',monospace; letter-spacing:.07em; }
     @media (max-width:900px) { .games{grid-template-columns:repeat(2,minmax(0,1fr));} header{align-items:flex-start;flex-direction:column;} .intro{max-width:480px;} }
-    @media (max-width:520px) { .wrap{width:min(100% - 30px,400px);padding:48px 0 32px;} .games{gap:11px;} .preview{height:130px;} .meta{padding:12px;} .meta h2{font-size:14px;} .meta p{font-size:11px;} .tag{top:8px;left:8px;} }
+    @media (max-width:520px) { .wrap{width:min(100% - 30px,400px);padding:48px 0 32px;} .games{gap:11px;} .preview{height:120px;} .meta{padding:12px;} .meta h2{font-size:14px;} .meta p{font-size:11px;} .tag{top:8px;left:8px;} }
     @media (prefers-reduced-motion:reduce) { *,*:before,*:after{transition:none!important;} }
   </style>
 </head>
@@ -112,21 +132,47 @@
       <div><div class="eyebrow">La petite salle d’arcade</div><h1>Secret <span>Numbers</span></h1></div>
       <p class="intro">Des mini-jeux faits avec mes jeunes neveux et nièces. Choisis une carte et c’est parti !</p>
     </header>
-    <div class="toolbar"><span>À explorer</span><b>13 jeux&nbsp; · &nbsp;100% plaisir</b></div>
-    <section class="games" aria-label="Choisir un mini-jeu">
-      <a class="card" href="secretnumbers/"><div class="preview secret"><span class="tag">Exploration</span><div class="digits">? 4 ? 7</div></div><div class="meta"><div class="meta-top"><h2>Secret Numbers</h2><span class="arrow">↗</span></div><p>Explore des mondes fractals et déniche les chiffres dorés.</p></div></a>
+    <div class="toolbar"><span>Jeux par catégorie</span><b>21 jeux&nbsp; · &nbsp;100% plaisir</b></div>
+    <section class="category" aria-labelledby="cat-1">
+      <h2 class="category-title" id="cat-1">Arcade & action</h2>
+      <div class="games" aria-label="Arcade & action">
       <a class="card" href="flappyhamster/"><div class="preview flappy"><span class="tag">Réflexes</span><i class="cloud"></i><i class="cloud two"></i><div class="bird">🐹</div><i class="pipe"></i></div><div class="meta"><div class="meta-top"><h2>Flappy Hamster</h2><span class="arrow">↗</span></div><p>Saute les obstacles et attrape les chiffres en chemin.</p></div></a>
+      <a class="card" href="spinball/"><div class="preview spin"><span class="tag">Arcade</span><i class="orbit"></i><i class="orb"></i><i class="gem">◆</i></div><div class="meta"><div class="meta-top"><h2>Spin Ball</h2><span class="arrow">↗</span></div><p>Fais tourner la bille et collecte les diamants.</p></div></a>
       <a class="card" href="happytaxi/"><div class="preview taxi"><span class="tag">Conduite</span><i class="skyline"></i><i class="road"></i><div class="car">🚕</div></div><div class="meta"><div class="meta-top"><h2>Happy Taxi</h2><span class="arrow">↗</span></div><p>Parcours la ville et échappe à la police.</p></div></a>
       <a class="card" href="coursevoiture/"><div class="preview race"><span class="tag">Course</span><i class="race-glow"></i><i class="race-road"></i><div class="race-car">🏎️</div></div><div class="meta"><div class="meta-top"><h2>Nitro Race</h2><span class="arrow">↗</span></div><p>Fonce sur le circuit, évite les obstacles et déclenche le nitro.</p></div></a>
-      <a class="card" href="spinball/"><div class="preview spin"><span class="tag">Arcade</span><i class="orbit"></i><i class="orb"></i><i class="gem">◆</i></div><div class="meta"><div class="meta-top"><h2>Spin Ball</h2><span class="arrow">↗</span></div><p>Fais tourner la bille et collecte les diamants.</p></div></a>
+      <a class="card" href="coursevoilier/"><div class="preview sail"><span class="tag">Course</span></div><div class="meta"><div class="meta-top"><h2>Course de voiliers 3D</h2><span class="arrow">↗</span></div><p>Prends le vent et file vers la ligne d’arrivée.</p></div></a>
+      <a class="card" href="rush/"><div class="preview rush"><span class="tag">Action</span></div><div class="meta"><div class="meta-top"><h2>Lia Rush</h2><span class="arrow">↗</span></div><p>Un jeu d’action rapide à découvrir.</p></div></a>
+      <a class="card" href="champsdesmultiples/"><div class="preview fractal"><span class="tag">Réflexes · Maths</span><i class="mandel"></i></div><div class="meta"><div class="meta-top"><h2>Champ des multiples</h2><span class="arrow">↗</span></div><p>Traverse le champ en prenant les multiples dans le bon ordre.</p></div></a>
+      <a class="card" href="cex/"><div class="preview retro"><span class="tag">Aventure rétro</span><i class="drone-eye"></i></div><div class="meta"><div class="meta-top"><h2>Les Drones de Nébulis</h2><span class="arrow">↗</span></div><p>Explore des salles piégées, déjoue les drones et récupère les puces.</p></div></a>
+      </div>
+    </section>
+    <section class="category" aria-labelledby="cat-2">
+      <h2 class="category-title" id="cat-2">Exploration & création</h2>
+      <div class="games" aria-label="Exploration & création">
+      <a class="card" href="secretnumbers/"><div class="preview secret"><span class="tag">Exploration</span><div class="digits">? 4 ? 7</div></div><div class="meta"><div class="meta-top"><h2>Secret Numbers</h2><span class="arrow">↗</span></div><p>Explore des mondes fractals et déniche les chiffres dorés.</p></div></a>
       <a class="card" href="fractalexplorer/"><div class="preview fractal"><span class="tag">Création</span><i class="mandel"></i></div><div class="meta"><div class="meta-top"><h2>Fractal Explorer</h2><span class="arrow">↗</span></div><p>Zoome dans les formes infinies des mondes fractals.</p></div></a>
-      <a class="card" href="gameoflife/"><div class="preview life"><span class="tag">Simulation</span><div class="cells"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="meta"><div class="meta-top"><h2>Game of Life</h2><span class="arrow">↗</span></div><p>Observe les motifs émerger dans le jeu de Conway.</p></div></a>
-      <a class="card" href="bouboule/"><div class="preview bounce"><span class="tag">Physique</span><i class="star a">✦</i><i class="star b">✦</i><i class="platform"></i><i class="ball"></i></div><div class="meta"><div class="meta-top"><h2>Bouboule</h2><span class="arrow">↗</span></div><p>Fais bondir la bille et défie la gravité.</p></div></a>
       <a class="card" href="meteoquest/"><div class="preview weather"><span class="tag">Exploration</span><i class="weather-sun"></i><i class="weather-cloud"></i><span class="weather-gauge">☼ 21° · 48%</span></div><div class="meta"><div class="meta-top"><h2>Météo Quest</h2><span class="arrow">↗</span></div><p>Explore le ciel près de toi avec un rapport météo en direct.</p></div></a>
-      <a class="card" href="queltrucmanque/"><div class="preview missing"><span class="tag">Observation</span><div class="puzzle"><i>🍋</i><i>🍓</i><i>🍊</i><i>🍇</i><i>?</i><i>🍐</i></div></div><div class="meta"><div class="meta-top"><h2>Quel truc manque ?</h2><span class="arrow">↗</span></div><p>Observe bien l’image et retrouve l’objet disparu.</p></div></a>
+      <a class="card" href="hyperespace/"><div class="preview hspace"><span class="tag">Exploration</span></div><div class="meta"><div class="meta-top"><h2>Hyperespace</h2><span class="arrow">↗</span></div><p>Explore une visualisation de dimensions et de formes.</p></div></a>
+      <a class="card" href="rondsharmonieux/"><div class="preview circle-art"><span class="tag">Création</span></div><div class="meta"><div class="meta-top"><h2>Ronds en harmonie</h2><span class="arrow">↗</span></div><p>Compose des motifs colorés avec des cercles.</p></div></a>
+      </div>
+    </section>
+    <section class="category" aria-labelledby="cat-3">
+      <h2 class="category-title" id="cat-3">Sciences & simulations</h2>
+      <div class="games" aria-label="Sciences & simulations">
+      <a class="card" href="gameoflife/"><div class="preview life"><span class="tag">Simulation</span><div class="cells"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div><div class="meta"><div class="meta-top"><h2>Game of Life</h2><span class="arrow">↗</span></div><p>Observe les motifs émerger dans le jeu de Conway.</p></div></a>
       <a class="card" href="horlogesdutrounoir/"><div class="preview blackhole"><span class="tag">Relativité</span><i class="clock-orbit"></i></div><div class="meta"><div class="meta-top"><h2>Les horloges du trou noir</h2><span class="arrow">↗</span></div><p>Observe le temps ralentir près d’un trou noir.</p></div></a>
       <a class="card" href="construistonatome/"><div class="preview atom"><span class="tag">Science</span><i class="atom-orbit a"></i><i class="atom-orbit b"></i><i class="atom-orbit c"></i><i class="atom-nucleus"></i><i class="atom-electron a"></i><i class="atom-electron b"></i><i class="atom-electron c"></i></div><div class="meta"><div class="meta-top"><h2>Construis ton atome</h2><span class="arrow">↗</span></div><p>Assemble les électrons et découvre la configuration des éléments.</p></div></a>
       <a class="card" href="particulerelativiste/"><div class="preview particle"><span class="tag">Relativité</span><i class="particle-dot"></i></div><div class="meta"><div class="meta-top"><h2>La particule relativiste</h2><span class="arrow">↗</span></div><p>Accélère vers la lumière et observe l’espace-temps se transformer.</p></div></a>
+      <a class="card" href="reseauxdeneurones/"><div class="preview neurons"><span class="tag">Science</span></div><div class="meta"><div class="meta-top"><h2>Réseaux de neurones</h2><span class="arrow">↗</span></div><p>Découvre comment un réseau apprend grâce à une simulation.</p></div></a>
+      <a class="card" href="iris/"><div class="preview iris"><span class="tag">Simulation</span></div><div class="meta"><div class="meta-top"><h2>Iris</h2><span class="arrow">↗</span></div><p>Explore un simulateur interactif autour de l’iris.</p></div></a>
+      </div>
+    </section>
+    <section class="category" aria-labelledby="cat-4">
+      <h2 class="category-title" id="cat-4">Observation & réflexion</h2>
+      <div class="games" aria-label="Observation & réflexion">
+      <a class="card" href="queltrucmanque/"><div class="preview missing"><span class="tag">Observation</span><div class="puzzle"><i>🍋</i><i>🍓</i><i>🍊</i><i>🍇</i><i>?</i><i>🍐</i></div></div><div class="meta"><div class="meta-top"><h2>Quel truc manque ?</h2><span class="arrow">↗</span></div><p>Observe bien l’image et retrouve l’objet disparu.</p></div></a>
+      <a class="card" href="bouboule/"><div class="preview bounce"><span class="tag">Physique</span><i class="star a">✦</i><i class="star b">✦</i><i class="platform"></i><i class="ball"></i></div><div class="meta"><div class="meta-top"><h2>Bouboule</h2><span class="arrow">↗</span></div><p>Fais bondir la bille et défie la gravité.</p></div></a>
+      </div>
     </section>
     <footer>IMAGINÉ EN FAMILLE · CODÉ AVEC CURIOSITÉ</footer>
   </main>
