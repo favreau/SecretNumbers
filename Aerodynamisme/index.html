@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1d2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="description" content="Simule l’écoulement de l’air autour de formes modifiables.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="claude:search" content="Jeu d'aérodynamique interactif : simulation de fluide en écoulement continu autour de formes modifiables par courbes de Bézier. Objectif : réduire la traînée. Formes prédéfinies (poisson, voiture, requin, oiseau, goutte). Se joue à la souris, au doigt ou aux flèches.">
+<title>Aerodynamisme</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0b1d2e;color:#cfe8ff;font:14px/1.4 system-ui,-apple-system,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px}
+h1{font-size:16px;margin:0;color:#7fd3ff}
+#hud{font-size:12px;text-align:right;opacity:.9}
+#hud b{color:#ffd27a}
+#verdict{padding:2px 12px 6px;min-height:2.8em;color:#ffd27a;font-style:italic}
+#bar{height:6px;margin:0 12px 6px;background:#16324c;border-radius:3px;overflow:hidden}
+#barI{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff7a59,#ffd27a,#7fe0a0);transition:width .25s}
+#cv{flex:1;min-height:0;width:100%;display:block;touch-action:none;cursor:crosshair}
+#panel{display:flex;flex-direction:column;gap:8px;padding:8px;background:#0f2538}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center}
+button{background:#1c3f5c;color:#cfe8ff;border:0;border-radius:8px;padding:8px 10px;font:inherit;min-width:40px;min-height:40px;touch-action:manipulation}
+button.on{background:#2f7fb0;color:#fff}
+.pad{display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px);gap:4px}
+.pad button{min-width:0;min-height:0;padding:0;font-size:18px}
+.pad .c{display:flex;align-items:center;justify-content:center;font-size:11px;color:#7fd3ff}
+label{display:flex;align-items:center;gap:6px;font-size:12px}
+.hint{font-size:11px;opacity:.6;text-align:center}
+</style>
+<style id="modern">
+:root{--card:rgba(18,34,56,.72);--line:rgba(127,211,255,.16);--acc:#7fd3ff;--warm:#ffb347;--txt:#e6f4ff;--mut:#7d97b3}
+html,body{background:radial-gradient(120% 70% at 50% 0%,#17365a 0%,#070f1c 62%);color:var(--txt);font-family:-apple-system,system-ui,'Segoe UI',Roboto,sans-serif}
+header{padding:14px 16px 6px;gap:12px}
+h1{font-size:14px;letter-spacing:.16em;text-transform:uppercase;font-weight:700;background:linear-gradient(90deg,#7fd3ff,#b8a6ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+#hud{background:var(--card);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:16px;padding:8px 12px;font-size:11px;color:var(--mut);text-align:right;line-height:1.5;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+#hud b{color:var(--txt);font-weight:600}
+#hScore{color:var(--warm)!important;font-weight:700}
+#verdict{margin:4px 16px 6px;font-size:13px;color:#ffd27a;font-style:italic;min-height:2.4em}
+#bar{margin:0 16px 10px;height:4px;border-radius:2px}
+#cv{flex:1;min-height:0;width:calc(100% - 16px);margin:0 8px;border-radius:20px;box-shadow:inset 0 0 0 1px var(--line),0 12px 40px rgba(0,0,0,.35)}
+#panel{background:var(--card);backdrop-filter:blur(16px);border-top:1px solid var(--line);border-radius:24px 24px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));gap:10px;box-shadow:0 -10px 30px rgba(0,0,0,.3)}
+#shapes{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}
+#shapes::-webkit-scrollbar{display:none}
+button{background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--txt);border-radius:14px;min-width:46px;min-height:46px;font-size:19px;transition:transform .12s,background .2s,box-shadow .2s;flex-shrink:0}
+button:active{transform:scale(.93)}
+button.on{background:linear-gradient(135deg,#2f7fb0,#5cc0f0);border-color:transparent;box-shadow:0 6px 18px rgba(79,179,232,.35)}
+#add,#del,#rst{border-radius:999px;font-size:13px;min-width:0;min-height:38px;padding:0 14px}
+.pad button{border-radius:50%;min-width:44px;min-height:44px}
+.pad .c{color:var(--acc);font-weight:600}
+label{font-size:12px;color:var(--mut)}
+input[type=range]{accent-color:var(--acc);width:150px}
+.hint{font-size:11px;color:var(--mut);opacity:.8}
+</style>
+</head>
+<body>
+<header>
+  <h1>Aerodynamisme</h1>
+  <div id="hud"><span style="font-size:20px"><b id="hScore">–</b><span style="opacity:.6">/100</span></span><br>Traînée <b id="hTrain">–</b> · Record <b id="hRec">–</b> · Surface <b id="hSurf">100%</b></div>
+</header>
+<div id="verdict"></div>
+<div id="bar"><i id="barI"></i></div>
+<canvas id="cv"></canvas>
+<div id="panel">
+  <div class="row" id="shapes"></div>
+  <div class="row">
+    <div class="pad">
+      <span></span>
+      <button data-d="0,-1" aria-label="haut">▲</button>
+      <span></span>
+      <button data-d="-1,0" aria-label="gauche">◀</button>
+      <span class="c" id="selName">pt 1</span>
+      <button data-d="1,0" aria-label="droite">▶</button>
+      <span></span>
+      <button data-d="0,1" aria-label="bas">▼</button>
+      <span></span>
+    </div>
+    <div class="row" style="flex-direction:column;align-items:stretch">
+      <label>Courbure du point <input id="ten" type="range" min="0" max="2" step="0.05" value="1"></label>
+      <div class="row">
+        <button id="add">+ point</button>
+        <button id="del">− point</button>
+        <button id="rst">Reset</button>
+      </div>
+    </div>
+  </div>
+  <div class="hint">Touche un point pour le sélectionner, glisse-le ou utilise les flèches (Maj = pas plus grand). Couleur = direction du fluide : rouge vers la droite, cyan vers la gauche</div>
+</div>
+
+<script>
+// ---------- Constantes ----------
+const GW=128, GH=72, U0=1, NP=1500, DT=2, STEPS=2, XD=109, STEP=0.5;
+const N=GW*GH;
+const u=new Float32Array(N), v=new Float32Array(N), un=new Float32Array(N), vn=new Float32Array(N);
+const p=new Float32Array(N), dv=new Float32Array(N), solid=new Uint8Array(N);
+const idx=(i,j)=>i+j*GW;
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+
+// [x, y, courbure]
+const SH={
+  goutte:['Goutte',[[34,36,.4],[44,29,1],[62,28,1],[78,36,1],[62,44,1],[44,43,1]]],
+  poisson:['Poisson',[[30,36,.3],[40,29,1],[55,25,1],[66,31,1],[78,22,.8],[84,36,.8],[78,50,.8],[66,41,1],[55,47,1],[40,43,1]]],
+  voiture:['Voiture',[[26,46,.3],[27,38,1],[38,34,1],[50,27,1],[68,27,1],[80,34,1],[95,38,1],[101,46,.3],[88,48,1],[64,48,1],[40,48,1]]],
+  requin:['Requin',[[24,36,.3],[40,33,1],[56,32,1],[70,28,1],[84,18,.8],[88,33,1],[100,40,.4],[86,41,1],[72,42,1],[56,42,1],[40,41,1]]],
+  oiseau:['Oiseau',[[28,38,.4],[44,31,1],[60,30,1],[76,34,1],[94,26,.6],[80,40,1],[66,45,1],[52,42,1],[40,46,1]]],
+  cercle:['Cercle',[[50,22,1],[78,36,1],[50,50,1],[22,36,1]]],
+  fusee:['Fusée',[[26,36,.2],[36,32,1],[60,31,1],[84,31,1],[94,28,.5],[100,36,.3],[94,44,.5],[84,41,1],[60,41,1],[36,40,1]]],
+  bateau:['Bateau',[[26,34,.3],[40,44,1],[70,46,1],[96,40,.8],[100,34,.3],[96,30,.3],[70,30,.5],[40,30,1]]],
+  avion:['Avion',[[24,36,.3],[36,33,1],[66,32,1],[88,34,.6],[98,28,.4],[100,36,.3],[90,38,.6],[68,39,.8],[60,52,.3],[50,52,.3],[50,40,.5],[36,39,1]]],
+  sousmarin:['Sous-marin',[[24,36,.3],[36,32,1],[50,27,.3],[60,27,.3],[68,31,1],[92,34,.8],[100,36,.3],[92,38,.8],[68,41,1],[36,40,1]]],
+  dirigeable:['Dirigeable',[[24,36,.3],[38,29,1],[70,27,1],[96,34,1],[104,36,.3],[96,38,1],[70,45,1],[38,43,1]]],
+  camion:['Camion',[[24,46,.3],[24,30,.4],[64,30,.3],[66,36,.3],[84,36,.3],[90,44,.5],[90,48,.3],[24,48,.3]]],
+  carre:['Carré',[[46,22,0],[74,22,0],[74,50,0],[46,50,0]]],
+  rectangle:['Rectangle',[[40,28,0],[80,28,0],[80,44,0],[40,44,0]]],
+  triangle:['Triangle',[[30,36,0],[78,22,0],[78,50,0]]],
+  losange:['Losange',[[30,36,0],[60,22,0],[90,36,0],[60,50,0]]],
+  hexagone:['Hexagone',[[38,36,0],[50,24,0],[72,24,0],[84,36,0],[72,48,0],[50,48,0]]]
+};
+
+// ---------- État ----------
+let key='goutte', cur=[], sel=0, frames=0, lastEdit=0, dema=null, origArea=1, areaRatio=1;
+let recs={}, PathCur=null, solidCount=0, dirty=true, drag=false;
+const px=new Float32Array(NP), py=new Float32Array(NP), pxp=new Float32Array(NP), pyp=new Float32Array(NP), spd=new Float32Array(NP), ang=new Float32Array(NP);
+
+// ---------- Canvas ----------
+const cv=document.getElementById('cv'), vctx=cv.getContext('2d');
+const trail=document.createElement('canvas'), tctx=trail.getContext('2d');
+const mc=document.createElement('canvas'); mc.width=GW; mc.height=GH; const mctx=mc.getContext('2d');
+let W=0,H=0,dpr=1,sc=1,ox=0,oy=0;
+
+function resize(){
+  const r=cv.getBoundingClientRect();
+  W=r.width; H=r.height; dpr=Math.min(2,window.devicePixelRatio||1);
+  cv.width=W*dpr; cv.height=H*dpr; trail.width=W*dpr; trail.height=H*dpr;
+  sc=Math.min(W/GW,H/GH); ox=(W-GW*sc)/2; oy=(H-GH*sc)/2;
+  tctx.setTransform(1,0,0,1,0,0); tctx.fillStyle='#0b1d2e'; tctx.fillRect(0,0,trail.width,trail.height);
+}
+
+// ---------- Bézier ----------
+function buildPath(pts){
+  const P=new Path2D(), n=pts.length;
+  P.moveTo(pts[0].x,pts[0].y);
+  for(let i=0;i<n;i++){
+    const p0=pts[(i-1+n)%n], p1=pts[i], p2=pts[(i+1)%n], p3=pts[(i+2)%n];
+    P.bezierCurveTo(p1.x+(p2.x-p0.x)/6*p1.t, p1.y+(p2.y-p0.y)/6*p1.t,
+                    p2.x-(p3.x-p1.x)/6*p2.t, p2.y-(p3.y-p1.y)/6*p2.t, p2.x, p2.y);
+  }
+  P.closePath(); return P;
+}
+
+// ---------- Masque ----------
+function fillSolid(P){
+  let c=0;
+  for(let j=0;j<GH;j++)for(let i=0;i<GW;i++){
+    const s=mctx.isPointInPath(P,i+.5,j+.5)?1:0;
+    solid[idx(i,j)]=s; c+=s;
+  }
+  return c;
+}
+function buildMask(pts=cur){
+  PathCur=buildPath(pts);
+  solidCount=fillSolid(PathCur); areaRatio=origArea?solidCount/origArea:1;
+}
+
+// ---------- Fluide (Stam, stable fluids) ----------
+function applyBC(){
+  for(let j=0;j<GH;j++){u[idx(0,j)]=U0;v[idx(0,j)]=0;u[idx(GW-1,j)]=u[idx(GW-2,j)];v[idx(GW-1,j)]=v[idx(GW-2,j)];}
+  for(let i=0;i<GW;i++){u[idx(i,0)]=u[idx(i,1)];u[idx(i,GH-1)]=u[idx(i,GH-2)];v[idx(i,0)]=0;v[idx(i,GH-1)]=0;}
+  for(let k=0;k<N;k++) if(solid[k]){u[k]=0;v[k]=0;}
+}
+function advect(q,r){
+  for(let j=1;j<GH-1;j++)for(let i=1;i<GW-1;i++){
+    const k=idx(i,j);
+    if(solid[k]){r[k]=0;continue;}
+    const x=clamp(i-u[k],0,GW-1.001), y=clamp(j-v[k],0,GH-1.001);
+    const x0=x|0, y0=y|0, fx=x-x0, fy=y-y0, m=x0+y0*GW;
+    r[k]=(q[m]*(1-fx)+q[m+1]*fx)*(1-fy)+(q[m+GW]*(1-fx)+q[m+GW+1]*fx)*fy;
+  }
+}
+function project(){
+  p.fill(0);
+  for(let j=1;j<GH-1;j++)for(let i=1;i<GW-1;i++){
+    const k=idx(i,j);
+    dv[k]=solid[k]?0:-0.5*(u[k+1]-u[k-1]+v[k+GW]-v[k-GW]);
+  }
+  for(let it=0;it<25;it++){
+    for(let j=1;j<GH-1;j++)for(let i=1;i<GW-1;i++){
+      const k=idx(i,j); if(solid[k]) continue;
+      let s=0, sum=0;
+      if(!solid[k-1]){s++;sum+=p[k-1];}
+      if(!solid[k+1]){s++;sum+=p[k+1];}
+      if(!solid[k-GW]){s++;sum+=p[k-GW];}
+      if(!solid[k+GW]){s++;sum+=p[k+GW];}
+      if(s) p[k]=(sum+dv[k])/s;
+    }
+  }
+  for(let j=1;j<GH-1;j++)for(let i=1;i<GW-1;i++){
+    const k=idx(i,j); if(solid[k]) continue;
+    const pl=solid[k-1]?p[k]:p[k-1], pr=solid[k+1]?p[k]:p[k+1];
+    const pd=solid[k-GW]?p[k]:p[k-GW], pu=solid[k+GW]?p[k]:p[k+GW];
+    u[k]-=0.5*(pr-pl); v[k]-=0.5*(pu-pd);
+  }
+}
+function step(){
+  applyBC();
+  advect(u,un); advect(v,vn);
+  u.set(un); v.set(vn);
+  applyBC(); project(); applyBC();
+}
+
+// ---------- Particules (lignes de courant) ----------
+function bil(a,x,y){
+  x=clamp(x,0,GW-1.001); y=clamp(y,0,GH-1.001);
+  const x0=x|0,y0=y|0,fx=x-x0,fy=y-y0,k=x0+y0*GW;
+  return (a[k]*(1-fx)+a[k+1]*fx)*(1-fy)+(a[k+GW]*(1-fx)+a[k+GW+1]*fx)*fy;
+}
+function respawn(q){
+  let x=0,y=0;
+  for(let t=0;t<20;t++){
+    x=Math.random()*3; y=1+Math.random()*(GH-2);
+    if(!solid[(x|0)+(y|0)*GW]) break;
+  }
+  px[q]=pxp[q]=x; py[q]=pyp[q]=y;
+}
+function moveParticles(){
+  for(let q=0;q<NP;q++){
+    pxp[q]=px[q]; pyp[q]=py[q];
+    const x=px[q], y=py[q];
+    const uu=bil(u,x,y), vv=bil(v,x,y);
+    spd[q]=Math.hypot(uu,vv); ang[q]=Math.atan2(vv,uu);
+    px[q]+=uu*DT; py[q]+=vv*DT;
+    if(px[q]<0||px[q]>=GW-1||py[q]<1||py[q]>GH-2||solid[(px[q]|0)+(py[q]|0)*GW]) respawn(q);
+  }
+}
+function drawTrails(){
+  tctx.setTransform(dpr,0,0,dpr,0,0);
+  tctx.fillStyle='rgba(11,29,46,0.12)'; tctx.fillRect(0,0,W,H);
+  tctx.lineWidth=1.2; tctx.lineCap='round';
+  for(let q=0;q<NP;q++){
+    const s=spd[q];
+    const hue=((ang[q]*180/Math.PI)+360)%360;
+    tctx.strokeStyle=`hsla(${hue|0},90%,${58+Math.min(20,s*12)}%,.85)`;
+    tctx.beginPath();
+    tctx.moveTo(ox+pxp[q]*sc,oy+pyp[q]*sc);
+    tctx.lineTo(ox+px[q]*sc,oy+py[q]*sc);
+    tctx.stroke();
+  }
+}
+
+// ---------- Rendu ----------
+function drawView(){
+  vctx.setTransform(1,0,0,1,0,0);
+  vctx.clearRect(0,0,cv.width,cv.height);
+  vctx.drawImage(trail,0,0);
+  vctx.setTransform(dpr*sc,0,0,dpr*sc,dpr*ox,dpr*oy);
+  vctx.fillStyle='#17344f'; vctx.fill(PathCur);
+  vctx.strokeStyle='#7fd3ff'; vctx.lineWidth=0.5; vctx.stroke(PathCur);
+
+  const n=cur.length, a=cur[sel];
+  const tx=(cur[(sel+1)%n].x-cur[(sel-1+n)%n].x)/6*a.t;
+  const ty=(cur[(sel+1)%n].y-cur[(sel-1+n)%n].y)/6*a.t;
+  vctx.strokeStyle='#ffb347'; vctx.lineWidth=0.25;
+  vctx.beginPath();
+  vctx.moveTo(a.x-tx,a.y-ty); vctx.lineTo(a.x+tx,a.y+ty); vctx.stroke();
+  vctx.fillStyle='#ffb347';
+  for(const [hx,hy] of [[a.x+tx,a.y+ty],[a.x-tx,a.y-ty]]){
+    vctx.beginPath(); vctx.arc(hx,hy,0.7,0,Math.PI*2); vctx.fill();
+  }
+  cur.forEach((pt,i)=>{
+    vctx.fillStyle=i===sel?'#ffb347':'#7fd3ff';
+    vctx.beginPath(); vctx.arc(pt.x,pt.y,i===sel?1.4:1,0,Math.PI*2); vctx.fill();
+  });
+}
+
+// ---------- Score ----------
+function measure(){
+  let D=0;
+  for(let j=1;j<GH-1;j++){
+    const k=idx(XD,j);
+    if(!solid[k]){const uu=u[k]; D+=Math.max(0,uu*(U0-uu));}
+  }
+  return D;
+}
+function score(){
+  dema = dema===null ? measure() : dema*0.98+measure()*0.02;
+  if(areaRatio>=0.9 && frames-lastEdit>240 && dema!==null){
+    recs[key]=recs[key]==null?dema:Math.min(recs[key],dema);
+  }
+}
+function verdict(){
+  let t;
+  if(areaRatio<0.9) t="Rapetisser ta forme ne la rend pas plus rapide. C'est juste triste.";
+  else if(dema===null) t="Bon. Touche un point. Oui, celui-là. Essaie de ne pas réfléchir trop fort.";
+  else if(frames-lastEdit<240) t="Je regarde... oui, je regarde encore. Le fluide, lui, a déjà tranché.";
+  else if(recs[key]==null) t="Attends un peu que le fluide se calme. Même lui a besoin de temps.";
+  else {
+    const r=dema/recs[key];
+    t = r<=1.03 ? "Ça, c'est presque bien. Ne t'y habitue pas : l'avenir est très exigeant."
+      : r<=1.25 ? "Correct. Pour un humain, c'est même élégant. Presque."
+      : r<=2    ? "Ta forme traîne plus qu'un lundi matin. Même les oiseaux te dépassent."
+      :           "Un bloc de béton aurait fait mieux. Et il n'aurait pas essayé.";
+  }
+  document.getElementById('verdict').textContent=t;
+}
+function hud(){
+  const s100 = (dema==null||recs[key]==null) ? null : Math.min(100, Math.round(100*recs[key]/Math.max(dema,1e-6)));
+  document.getElementById('hScore').textContent = s100==null?'–':s100;
+  document.getElementById('barI').style.width = (s100||0)+'%';
+  document.getElementById('hTrain').textContent = dema==null?'–':Math.round(dema*100);
+  document.getElementById('hRec').textContent = recs[key]==null?'–':Math.round(recs[key]*100);
+  document.getElementById('hSurf').textContent = Math.round(areaRatio*100)+'%';
+  document.getElementById('selName').textContent = 'pt '+(sel+1);
+  document.getElementById('ten').value = cur[sel].t;
+}
+
+// ---------- Actions ----------
+function edit(){ dirty=true; lastEdit=frames; }
+function selectShape(k){
+  key=k; cur=SH[k][1].map(([x,y,t])=>({x,y,t})); sel=0; dema=null;
+  buildMask(); origArea=solidCount; areaRatio=1; dirty=false;
+
+  lastEdit=frames;
+  document.querySelectorAll('[data-shape]').forEach(b=>b.classList.toggle('on',b.dataset.shape===k));
+  hud();
+}
+function nudge(dx,dy){
+  const pt=cur[sel];
+  pt.x=clamp(pt.x+dx,1,GW-1); pt.y=clamp(pt.y+dy,1,GH-1);
+  edit(); hud();
+}
+
+// ---------- Boucle ----------
+function frame(){
+  frames++;
+  if(dirty){buildMask(); dirty=false;}
+  for(let s=0;s<STEPS;s++) step();
+  moveParticles();
+  drawTrails();
+  drawView();
+  score();
+  if(frames%4===0) hud();
+  if(frames%15===0) verdict();
+  requestAnimationFrame(frame);
+}
+
+// ---------- Interface ----------
+const GLYPH={goutte:'💧',poisson:'🐟',voiture:'🚗',requin:'🦈',oiseau:'🐦',cercle:'⬤',fusee:'🚀',bateau:'⛵',avion:'✈️',sousmarin:'🚢',dirigeable:'🎈',camion:'🚚',carre:'■',rectangle:'▬',triangle:'▲',losange:'◆',hexagone:'⬢'};
+const shapesEl=document.getElementById('shapes');
+for(const k in SH){
+  const b=document.createElement('button');
+  b.textContent=GLYPH[k]; b.title=SH[k][0]; b.setAttribute('aria-label',SH[k][0]); b.dataset.shape=k;
+  b.onclick=()=>selectShape(k);
+  shapesEl.appendChild(b);
+}
+function pick(e){
+  const r=cv.getBoundingClientRect();
+  const wx=(e.clientX-r.left-ox)/sc, wy=(e.clientY-r.top-oy)/sc;
+  let best=-1, bd=7;
+  cur.forEach((pt,i)=>{const d=Math.hypot(pt.x-wx,pt.y-wy); if(d<bd){bd=d;best=i;}});
+  return {best,wx,wy};
+}
+cv.addEventListener('pointerdown',e=>{
+  const {best,wx,wy}=pick(e);
+  if(best>=0){sel=best; drag=true; cv.setPointerCapture(e.pointerId); hud(); drawView();}
+});
+cv.addEventListener('pointermove',e=>{
+  if(!drag) return;
+  const r=cv.getBoundingClientRect();
+  const wx=(e.clientX-r.left-ox)/sc, wy=(e.clientY-r.top-oy)/sc;
+  cur[sel].x=clamp(wx,1,GW-1); cur[sel].y=clamp(wy,1,GH-1);
+  edit();
+});
+cv.addEventListener('pointerup',()=>{drag=false;});
+cv.addEventListener('pointercancel',()=>{drag=false;});
+
+document.querySelectorAll('[data-d]').forEach(b=>{
+  let timer=null;
+  const go=()=>{const [dx,dy]=b.dataset.d.split(',').map(Number); nudge(dx*STEP,dy*STEP);};
+  b.addEventListener('pointerdown',e=>{e.preventDefault(); go(); timer=setInterval(go,90);});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>clearInterval(timer)));
+});
+window.addEventListener('keydown',e=>{
+  const m={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+  if(!m) return;
+  e.preventDefault(); const f=e.shiftKey?2:STEP; nudge(m[0]*f,m[1]*f);
+});
+document.getElementById('ten').addEventListener('input',e=>{cur[sel].t=+e.target.value; edit();});
+document.getElementById('add').onclick=()=>{
+  const n=cur.length, a=cur[sel], b=cur[(sel+1)%n];
+  cur.splice(sel+1,0,{x:(a.x+b.x)/2,y:(a.y+b.y)/2,t:1}); sel++; edit(); hud();
+};
+document.getElementById('del').onclick=()=>{
+  if(cur.length>4){cur.splice(sel,1); sel=Math.min(sel,cur.length-1); edit(); hud();}
+};
+document.getElementById('rst').onclick=()=>selectShape(key);
+window.addEventListener('resize',resize);
+
+// ---------- Démarrage ----------
+resize();
+for(let q=0;q<NP;q++) respawn(q);
+for(let k=0;k<N;k++){u[k]=U0;v[k]=0;}
+selectShape('goutte');
+frame();
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+</body>
+</html>

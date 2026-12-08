@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16191f">
+<meta name="description" content="Deux aimants, un champ magnétique calculé en temps réel.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Aimants — champ magnétique</title>
+<style>
+  :root{
+    --bg:#16191f; --panel:#1d222b; --ink:#e7e2d6; --muted:#8d9aa8;
+    --n:#e8643c; --s:#3fb3c6; --edge:#3a4352;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+    font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+  body{display:flex;flex-direction:column;height:100vh;height:100dvh;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.1rem;
+    padding:.6rem 1rem;border-bottom:1px solid #262c37}
+  h1{font-size:1.2rem;font-weight:600;margin:0;letter-spacing:.01em}
+  .controls{display:flex;flex-wrap:wrap;gap:.5rem .9rem;align-items:center;
+    margin-left:auto;font-size:.9rem;color:var(--muted)}
+  label{display:flex;align-items:center;gap:.4rem}
+  input[type=range]{width:120px;accent-color:var(--n)}
+  button,select{font:inherit;color:var(--ink);background:#262d38;
+    border:1px solid var(--edge);border-radius:8px;padding:.35rem .7rem;cursor:pointer}
+  button:hover,select:hover{border-color:#56627a}
+  button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{
+    outline:2px solid var(--s);outline-offset:2px}
+  main{flex:1;position:relative;min-height:0}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block;
+    touch-action:none;user-select:none;-webkit-user-select:none}
+  canvas.grabbing{cursor:grabbing}
+  #readout{position:absolute;left:12px;bottom:12px;font-size:.88rem;color:var(--muted);
+    background:rgba(22,25,31,.82);padding:.4rem .6rem;border-radius:8px;
+    pointer-events:none;font-variant-numeric:tabular-nums}
+  #legend{position:absolute;right:12px;bottom:12px;display:flex;align-items:center;gap:.5rem;
+    font-size:.8rem;color:var(--muted);background:rgba(22,25,31,.82);padding:.4rem .6rem;
+    border-radius:8px;pointer-events:none}
+  #bar{width:120px;height:8px;border-radius:4px}
+  #toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);max-width:90%;
+    background:var(--panel);border:1px solid var(--edge);padding:.5rem .9rem;border-radius:8px;
+    font-style:italic;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none}
+  #toast.show{opacity:1}
+  footer{padding:.45rem 1rem calc(.45rem + env(safe-area-inset-bottom));
+    font-size:.82rem;color:var(--muted);border-top:1px solid #262c37}
+</style>
+</head>
+<body>
+<header>
+  <h1>Aimants</h1>
+  <div class="controls">
+    <label>Force
+      <input id="force" type="range" min="2000" max="30000" step="500" value="9000" aria-label="Force des aimants">
+    </label>
+    <label>Frottement
+      <input id="friction" type="range" min="0" max="40" step="1" value="8" aria-label="Frottement de la surface">
+    </label>
+    <button id="reset" type="button">Réinitialiser</button>
+  </div>
+</header>
+<main>
+  <canvas id="c" tabindex="0" role="img"
+    aria-label="Deux aimants et leur champ magnétique. Glisse les aimants, tourne-les à la molette, ou utilise les flèches et Q/E."></canvas>
+  <div id="readout">Survole le champ pour mesurer.</div>
+  <div id="legend" aria-hidden="true"><span>faible</span><div id="bar"></div><span>fort</span></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</main>
+<footer>
+  Glisse un aimant, sa poignée pour le faire pivoter, ou molette. Clavier : flèches pour déplacer, Q/E pour pivoter.
+</footer>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const readout = document.getElementById('readout');
+  const toastEl = document.getElementById('toast');
+  const forceEl = document.getElementById('force');
+  const frictionEl = document.getElementById('friction');
+
+  // Couleurs
+  const N_COL = '#e8643c';
+  const S_COL = '#3fb3c6';
+  const LINE  = 'rgba(214,226,240,0.5)';
+
+  // Géométrie (mise à l'échelle selon la taille de l'écran)
+  let HL = 90, HW = 26, HANDLE_R = 8;
+  const SOFT = 10, SOFT2 = SOFT * SOFT;   // adoucissement près des pôles
+  const SEEDS = 40, SEED_R = 9;
+  const STEP = 2.5, MAX_STEPS = 900;
+
+  // Palette : bleu (champ faible) -> cyan -> jaune -> orange -> blanc chaud (champ fort)
+  const STOPS = [[59, 79, 168], [63, 179, 198], [255, 209, 102], [232, 100, 60], [255, 244, 224]];
+  function colorFor(t) {
+    t = Math.max(0, Math.min(1, t));
+    const x = t * (STOPS.length - 1);
+    const i = Math.min(STOPS.length - 2, Math.floor(x));
+    const f = x - i, a = STOPS[i], b = STOPS[i + 1];
+    return `rgb(${Math.round(a[0] + (b[0] - a[0]) * f)},${Math.round(a[1] + (b[1] - a[1]) * f)},${Math.round(a[2] + (b[2] - a[2]) * f)})`;
+  }
+  // Position 0..1 sur la palette, en échelle logarithmique (indépendante de la force réglée)
+  function strengthT(m) {
+    return (Math.log10(m / K + 1e-12) + 5) / 2;
+  }
+  const BINS = 12;
+  const BIN_COLORS = Array.from({ length: BINS }, (_, i) => colorFor(i / (BINS - 1)));
+  document.getElementById('bar').style.background =
+    `linear-gradient(to right, ${Array.from({ length: 6 }, (_, i) => colorFor(i / 5)).join(',')})`;
+
+  let K = 9000;          // intensité
+  let mode = 'lines';
+  let selected = 0;
+  let W = 0, H = 0, dpr = 1;
+  let placed = false;
+  let dirty = true;
+  let drag = null;
+  let previousFrame = 0;
+
+  // Deux aimants : centre (x,y), angle theta (axe pôle S -> pôle N)
+  const mags = [
+    { x: 0, y: 0, theta: 0 },
+    { x: 0, y: 0, theta: 0 }
+  ];
+
+  // ---------- Physique : chaque aimant = deux pôles ponctuels ±q ----------
+  function polesOf(all) {
+    const out = [];
+    for (const m of all) {
+      const c = Math.cos(m.theta) * HL, s = Math.sin(m.theta) * HL;
+      const ux = Math.cos(m.theta), uy = Math.sin(m.theta);
+      out.push({ x: m.x + c, y: m.y + s, q:  1, ux,  uy });  // pôle N
+      out.push({ x: m.x - c, y: m.y - s, q: -1, ux: -ux, uy: -uy }); // pôle S
+    }
+    return out;
+  }
+
+  // Champ total B(x,y) : somme des contributions des pôles (loi en 1/r²)
+  function B(x, y, P, out) {
+    let bx = 0, by = 0;
+    for (const p of P) {
+      const dx = x - p.x, dy = y - p.y;
+      const r2 = dx * dx + dy * dy + SOFT2;
+      const f = K * p.q / (r2 * Math.sqrt(r2));
+      bx += f * dx; by += f * dy;
+    }
+    out.x = bx; out.y = by;
+    return out;
+  }
+
+  // ---------- Dessin ----------
+  function roundRectPath(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function handleOf(m) {
+    const d = HL + 30;
+    return { x: m.x + Math.cos(m.theta) * d, y: m.y + Math.sin(m.theta) * d };
+  }
+
+  function drawLines(P) {
+    const f = { x: 0, y: 0 };
+    // Un chemin par couleur : on trace chaque segment dans le bon seau d'intensité
+    const paths = Array.from({ length: BINS }, () => new Path2D());
+    for (const p of P) {
+      if (p.q < 0) continue;
+      for (let k = 0; k < SEEDS; k++) {
+        const a = k * 2 * Math.PI / SEEDS;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        if (ca * (-p.ux) + sa * (-p.uy) > 0.2) continue;
+        let x = p.x + ca * SEED_R, y = p.y + sa * SEED_R;
+        for (let i = 0; i < MAX_STEPS; i++) {
+          B(x, y, P, f);
+          const m = Math.hypot(f.x, f.y);
+          if (m < 1e-9) break;
+          const bin = Math.min(BINS - 1, Math.max(0, Math.round(strengthT(m) * (BINS - 1))));
+          const nx = x + f.x / m * STEP, ny = y + f.y / m * STEP;
+          paths[bin].moveTo(x, y);
+          paths[bin].lineTo(nx, ny);
+          x = nx; y = ny;
+          if (x < -30 || y < -30 || x > W + 30 || y > H + 30) break;
+          let done = false;
+          for (const q of P) {
+            if (q.q < 0 && (x - q.x) * (x - q.x) + (y - q.y) * (y - q.y) < 36) { done = true; break; }
+          }
+          if (done) break;
+        }
+      }
+    }
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 1.6;
+    for (let b = 0; b < BINS; b++) {
+      ctx.strokeStyle = BIN_COLORS[b];
+      ctx.stroke(paths[b]);
+    }
+  }
+
+  function drawArrows(P) {
+    const step = 34, f = { x: 0, y: 0 };
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 1.2;
+    for (let y = step / 2; y < H; y += step) {
+      for (let x = step / 2; x < W; x += step) {
+        B(x, y, P, f);
+        const m = Math.hypot(f.x, f.y);
+        if (m < 1e-6) continue;
+        const t = Math.max(0, Math.min(1, strengthT(m)));
+        const len = 6 + 9 * t;
+        const ux = f.x / m, uy = f.y / m;
+        const x2 = x + ux * len, y2 = y + uy * len;
+        const ang = Math.atan2(uy, ux);
+        ctx.strokeStyle = colorFor(t);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x2, y2);
+        ctx.lineTo(x2 - 4 * Math.cos(ang - 0.5), y2 - 4 * Math.sin(ang - 0.5));
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - 4 * Math.cos(ang + 0.5), y2 - 4 * Math.sin(ang + 0.5));
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawMagnet(m, i) {
+    const c = Math.cos(m.theta), s = Math.sin(m.theta);
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    ctx.rotate(m.theta);
+    ctx.fillStyle = S_COL;
+    ctx.fillRect(-HL, -HW, HL, 2 * HW);   // moitié S (à gauche)
+    ctx.fillStyle = N_COL;
+    ctx.fillRect(0, -HW, HL, 2 * HW);     // moitié N (à droite)
+    ctx.strokeStyle = 'rgba(20,22,28,.6)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-HL, -HW, 2 * HL, 2 * HW);
+    if (i === selected) {
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = 'rgba(255,255,255,.75)';
+      ctx.strokeRect(-HL - 6, -HW - 6, 2 * HL + 12, 2 * HW + 12);
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+
+    // Lettres N / S (non tournées, plus lisibles)
+    ctx.fillStyle = 'rgba(255,255,255,.92)';
+    ctx.font = `600 ${Math.round(HW * 0.9)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('N', m.x + c * HL * 0.5, m.y + s * HL * 0.5);
+    ctx.fillText('S', m.x - c * HL * 0.5, m.y - s * HL * 0.5);
+
+    // Poignée de rotation
+    const h = handleOf(m);
+    ctx.beginPath();
+    ctx.moveTo(m.x + c * HL, m.y + s * HL);
+    ctx.lineTo(h.x, h.y);
+    ctx.strokeStyle = 'rgba(231,226,214,.55)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, HANDLE_R, 0, Math.PI * 2);
+    ctx.fillStyle = '#262d38';
+    ctx.fill();
+    ctx.strokeStyle = '#e7e2d6';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(140,160,185,.13)';
+    for (let x = 17; x < W; x += 34) {
+      for (let y = 17; y < H; y += 34) ctx.fillRect(x, y, 1.5, 1.5);
+    }
+    const P = polesOf(mags);
+    drawLines(P);
+    drawArrows(P);
+    mags.forEach(drawMagnet);
+
+  }
+
+  function loop(now = performance.now()) {
+    const dt = previousFrame ? Math.min(32, now - previousFrame) : 0;
+    previousFrame = now;
+    if (dt) physicsStep(dt / 16.67);
+    if (dirty) { dirty = false; render(); }
+    requestAnimationFrame(loop);
+  }
+
+  // Dipôles magnétiques : orientation relative détermine attraction/répulsion.
+  function physicsStep(dt) {
+    if (!placed) return;
+    const [a, b] = mags;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const r2 = dx * dx + dy * dy + 400;
+    const r = Math.sqrt(r2), ux = dx / r, uy = dy / r;
+    const ax = Math.cos(a.theta), ay = Math.sin(a.theta);
+    const bx = Math.cos(b.theta), by = Math.sin(b.theta);
+    const maR = ax * ux + ay * uy, mbR = bx * ux + by * uy;
+    const alignment = ax * bx + ay * by;
+    const magnitude = (K / 9000) * 0.225 * (180 / r) ** 4;
+    // Force positive attire les centres, négative les repousse.
+    const f = magnitude * (3 * maR * mbR - alignment);
+    const torqueA = magnitude * (2 * (ax * uy - ay * ux) * mbR - (ax * by - ay * bx));
+    const torqueB = magnitude * (2 * (bx * uy - by * ux) * maR + (ax * by - ay * bx));
+    for (const [m, sign, torque] of [[a, 1, torqueA], [b, -1, torqueB]]) {
+      // Le pointeur pilote directement l’aimant saisi ; l’autre subit toujours la force.
+      if (drag && drag.i === mags.indexOf(m)) {
+        m.vx = m.vy = m.omega = 0;
+        continue;
+      }
+      const friction = Number(frictionEl.value) * 0.1;
+      m.vx = ((m.vx || 0) + sign * f * ux * dt) * Math.exp(-friction * dt);
+      m.vy = ((m.vy || 0) + sign * f * uy * dt) * Math.exp(-friction * dt);
+      m.omega = ((m.omega || 0) + torque * dt * 0.012) * Math.exp(-friction * 1.8 * dt);
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+      m.theta += m.omega * dt;
+      clampMag(m);
+    }
+    resolveMagnetCollision(a, b);
+
+    if (Math.abs(f) > 0.001 || Math.abs(a.omega) + Math.abs(b.omega) > 0.001) dirty = true;
+  }
+
+  function resolveMagnetCollision(a, b) {
+    // Test SAT entre les deux rectangles orientés (axe long et axe court).
+    const axes = [a.theta, a.theta + Math.PI / 2, b.theta, b.theta + Math.PI / 2];
+    let minOverlap = Infinity, nx = 0, ny = 0;
+    const dx = b.x - a.x, dy = b.y - a.y;
+    for (const angle of axes) {
+      const ux = Math.cos(angle), uy = Math.sin(angle);
+      const distance = Math.abs(dx * ux + dy * uy);
+      const reachA = HL * Math.abs(Math.cos(angle - a.theta)) + HW * Math.abs(Math.sin(angle - a.theta));
+      const reachB = HL * Math.abs(Math.cos(angle - b.theta)) + HW * Math.abs(Math.sin(angle - b.theta));
+      const overlap = reachA + reachB - distance;
+      if (overlap <= 0) return;
+      if (overlap < minOverlap) {
+        minOverlap = overlap;
+        const direction = dx * ux + dy * uy < 0 ? -1 : 1;
+        nx = ux * direction; ny = uy * direction;
+      }
+    }
+    a.x -= nx * minOverlap * 0.5;
+    a.y -= ny * minOverlap * 0.5;
+    b.x += nx * minOverlap * 0.5;
+    b.y += ny * minOverlap * 0.5;
+    clampMag(a); clampMag(b);
+    const relativeNormalSpeed = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+    if (relativeNormalSpeed < 0) {
+      const impulse = -(1 + 0.35) * relativeNormalSpeed * 0.5;
+      a.vx -= impulse * nx; a.vy -= impulse * ny;
+      b.vx += impulse * nx; b.vy += impulse * ny;
+    }
+    dirty = true;
+  }
+
+  // ---------- Disposition ----------
+  function clampMag(m) {
+    m.x = Math.min(W - 20, Math.max(20, m.x));
+    m.y = Math.min(H - 20, Math.max(20, m.y));
+  }
+
+  function placeInitial() {
+    // Pôle N de gauche face au pôle S de droite : elles s'attirent
+    mags[0].x = W / 2 - (HL + 30); mags[0].y = H / 2; mags[0].theta = 0;
+    mags[1].x = W / 2 + (HL + 30); mags[1].y = H / 2; mags[1].theta = 0;
+    for (const m of mags) m.vx = m.vy = m.omega = 0;
+  }
+
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    dpr = window.devicePixelRatio || 1;
+    W = r.width; H = r.height;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const scale = Math.min(1, Math.max(0.5, Math.min(W, H) / 560));
+    HL = Math.round(90 * scale);
+    HW = Math.round(26 * scale);
+    HANDLE_R = Math.max(7, Math.round(8 * scale));
+    if (!placed && W > 0) { placeInitial(); placed = true; }
+    mags.forEach(clampMag);
+    dirty = true;
+  }
+
+  // ---------- Pointeur ----------
+  function localPos(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  function hitTest(pt) {
+    for (let i = mags.length - 1; i >= 0; i--) {
+      const h = handleOf(mags[i]);
+      if (Math.hypot(pt.x - h.x, pt.y - h.y) <= HANDLE_R + 8) return { type: 'rotate', i };
+    }
+    for (let i = mags.length - 1; i >= 0; i--) {
+      const m = mags[i];
+      const dx = pt.x - m.x, dy = pt.y - m.y;
+      const c = Math.cos(m.theta), s = Math.sin(m.theta);
+      const lx = dx * c + dy * s, ly = -dx * s + dy * c;
+      if (Math.abs(lx) <= HL + 6 && Math.abs(ly) <= HW + 6) return { type: 'move', i };
+    }
+    return null;
+  }
+
+  function updateReadout(pt) {
+    const f = B(pt.x, pt.y, polesOf(mags), { x: 0, y: 0 });
+    const mag = Math.hypot(f.x, f.y);
+    const angle = Math.round((Math.atan2(f.y, f.x) * 180 / Math.PI + 360) % 360);
+    readout.textContent = `|B| ≈ ${(mag * 1000).toFixed(1)} u.a. · direction ${angle}°`;
+  }
+
+  canvas.addEventListener('pointerdown', e => {
+    const pt = localPos(e);
+    const hit = hitTest(pt);
+    if (!hit) return;
+    canvas.setPointerCapture(e.pointerId);
+    selected = hit.i;
+    const m = mags[hit.i];
+    drag = { type: hit.type, i: hit.i, ox: pt.x - m.x, oy: pt.y - m.y };
+    canvas.classList.add('grabbing');
+    dirty = true;
+    e.preventDefault();
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    const pt = localPos(e);
+    if (drag) {
+      const m = mags[drag.i];
+      if (drag.type === 'move') {
+        m.x = pt.x - drag.ox;
+        m.y = pt.y - drag.oy;
+        m.vx = m.vy = m.omega = 0;
+        clampMag(m);
+      } else {
+        m.theta = Math.atan2(pt.y - m.y, pt.x - m.x);
+        m.vx = m.vy = m.omega = 0;
+      }
+      dirty = true;
+    } else {
+      const hit = hitTest(pt);
+      canvas.style.cursor = hit ? (hit.type === 'rotate' ? 'crosshair' : 'grab') : 'default';
+    }
+    updateReadout(pt);
+  });
+
+  const endDrag = () => { drag = null; canvas.classList.remove('grabbing'); };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('pointerleave', () => { if (!drag) readout.textContent = 'Survole le champ pour mesurer.'; });
+
+  canvas.addEventListener('wheel', e => {
+    const hit = hitTest(localPos(e));
+    if (!hit) return;
+    e.preventDefault();
+    selected = hit.i;
+    mags[hit.i].theta += e.deltaY * 0.0025;
+    dirty = true;
+  }, { passive: false });
+
+  // ---------- Clavier ----------
+  window.addEventListener('keydown', e => {
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'BUTTON') return;
+    const m = mags[selected];
+    const step = e.shiftKey ? 12 : 3;
+    switch (e.key) {
+      case 'ArrowLeft':  m.x -= step; break;
+      case 'ArrowRight': m.x += step; break;
+      case 'ArrowUp':    m.y -= step; break;
+      case 'ArrowDown':  m.y += step; break;
+      case 'q': case 'Q': m.theta -= 0.06; break;
+      case 'e': case 'E': m.theta += 0.06; break;
+      case 'Tab': selected = (selected + 1) % mags.length; dirty = true; return;
+      default: return;
+    }
+    clampMag(m);
+    dirty = true;
+    e.preventDefault();
+  });
+
+  // ---------- Interface ----------
+  let toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2800);
+  }
+
+  forceEl.addEventListener('input', () => { K = Number(forceEl.value); dirty = true; });
+  document.getElementById('reset').addEventListener('click', () => {
+    placeInitial();
+    K = 9000; forceEl.value = 9000;
+    dirty = true;
+    toast('Retour à la case départ. Tu as l’air d’aimer les recommencements.');
+  });
+
+  window.addEventListener('resize', resize);
+  if ('ResizeObserver' in window) new ResizeObserver(resize).observe(canvas);
+
+  resize();
+  requestAnimationFrame(loop);
+
+  // Service worker (PWA hors ligne)
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+})();
+</script>
+</body>
+</html>
