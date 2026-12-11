@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0c11">
+<meta name="description" content="Fais rebondir le rayon laser sur les miroirs pour atteindre la cible.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Laser &amp; Miroirs</title>
+<meta name="claude:search" content="Jeu de logique en HTML : faire parvenir un rayon laser rouge jusqu'à une cible en tournant des miroirs animés dans un labyrinthe. Chaque niveau génère un nouveau labyrinthe plus grand. Style sombre et moderne, commentaires moqueurs de Lia.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0c11;
+  --panel: #10141c;
+  --panel-line: rgba(255, 255, 255, 0.06);
+  --cell-line: rgba(255, 255, 255, 0.03);
+  --wall: #1f2633;
+  --wall-line: #2c3646;
+  --mirror: #e7ecf4;
+  --pivot: #3b4558;
+  --laser: #2f9bff;
+  --laser-core: #d9f3ff;
+  --target: #ffb457;
+  --ok: #5cf2a0;
+  --text: #eef2f8;
+  --muted: #7d879b;
+  --accent: #2f9bff;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body {
+  min-height: 100vh;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 16px 28px;
+  -webkit-font-smoothing: antialiased;
+}
+header {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 22px;
+}
+h1 {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.level {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  padding: 6px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#lia {
+  width: 100%;
+  max-width: 560px;
+  min-height: 64px;
+  margin: 18px 0 14px;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: #c9d1de;
+}
+#lia strong { color: var(--text); font-weight: 600; }
+#board {
+  width: 100%;
+  max-width: 560px;
+  aspect-ratio: 1 / 1;
+  display: block;
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  border-radius: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  outline: none;
+}
+.bar {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+.stats {
+  font-size: 14px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+button {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  padding: 9px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+button:hover { border-color: rgba(255, 255, 255, 0.18); }
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+button.primary:hover { border-color: #5fb4ff; background: #4aa9ff; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hidden { display: none !important; }
+footer {
+  width: 100%;
+  max-width: 560px;
+  margin-top: 22px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+footer span { color: var(--laser-core); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Laser &amp; Miroirs</h1>
+  <div class="level" id="levelLabel">Niveau 1</div>
+</header>
+
+<p id="lia" aria-live="polite"></p>
+
+<canvas id="board" role="img" aria-label="Labyrinthe laser. Touchez un miroir pour le tourner."></canvas>
+
+<div class="bar">
+  <div class="stats" id="stats">Coups : 0</div>
+  <div class="actions">
+    <button id="soundBtn" type="button" aria-pressed="true">Son : on</button>
+    <button id="shuffleBtn" type="button">Mélanger</button>
+    <button id="nextBtn" class="primary hidden" type="button">Niveau suivant</button>
+  </div>
+</div>
+
+<footer>
+  Touchez un miroir pour le faire pivoter de 90°. Le <span>laser bleu</span> part de la gauche et doit atteindre chaque cible avec la bonne couleur. Les cases sombres bloquent le faisceau. Les <span>filtres</span> ne laissent passer qu'une couleur. Les séparateurs (carrés pointillés) coupent le laser en deux. Les prismes (triangles) séparent le rouge du reste. Les miroirs à sens unique (trait clair) ne réfléchissent que par leur face claire. Les téléporteurs (violets) relient deux portes : le laser ressort de l’autre, dans la même direction.
+</footer>
+
+<script>
+(() => {
+  const E = { x: 1, y: 0 };
+  const DIRS = [{ x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 }, { x: 0, y: -1 }];
+  const N_MAX = 11;
+  const ANG_0 = -Math.PI / 4;   // "/"
+  const ANG_1 = Math.PI / 4;    // "\"
+  const ROT_MS = 900;
+  const MIRROR_HALF = 0.34;
+  const EPS = 1e-5;
+
+  // Couleurs : bit 1 = rouge, bit 2 = vert, bit 4 = bleu. Le laser émis contient tout (7).
+  const COLORS = {
+    7: "#2f9bff", 4: "#2f9bff", 2: "#5cff8a", 1: "#ff4d5e",
+    6: "#46e6ff", 3: "#ffd24a", 5: "#d25bff"
+  };
+  const colorOf = (mask) => COLORS[mask] || "#2f9bff";
+
+  const eq = (a, b) => a.x === b.x && a.y === b.y;
+  const key = (c) => c.x + "," + c.y;
+  const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+  const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+  const rnd = (n) => Math.floor(Math.random() * n);
+  const pick = (arr) => arr[rnd(arr.length)];
+  const cross = (a, b) => a.x * b.y - a.y * b.x;
+  const angleOf = (t) => (t === 0 ? ANG_0 : ANG_1);
+  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const perp = (d) => [{ x: -d.y, y: d.x }, { x: d.y, y: -d.x }];
+
+  // t = 0 : "/"   t = 1 : "\"
+  function reflectDiscrete(d, t) {
+    return t === 0 ? { x: -d.y, y: -d.x } : { x: d.y, y: d.x };
+  }
+
+  // --- Sons (synthétisés) -----------------------------------------------------
+  let audioCtx = null;
+  let muted = false;
+  function ac() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+  function tone(freq, dur, type, vol, when = 0, slideTo = null) {
+    if (muted) return;
+    const c = ac();
+    const t0 = c.currentTime + when;
+    const o = c.createOscillator();
+    const g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(c.destination);
+    o.start(t0);
+    o.stop(t0 + dur + 0.03);
+  }
+  function sfxRotate() {
+    if (muted) return;
+    const c = ac();
+    const t0 = c.currentTime;
+    [1760, 2637, 4186].forEach((f, i) => {
+      const o = c.createOscillator();
+      const g = c.createGain();
+      o.type = "sine";
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.06 / (i + 1), t0 + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.3 - i * 0.07);
+      o.connect(g).connect(c.destination);
+      o.start(t0);
+      o.stop(t0 + 0.35);
+    });
+  }
+  function sfxWin() {
+    [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.5, "triangle", 0.07, i * 0.11));
+  }
+  function sfxNext() {
+    tone(330, 0.25, "sine", 0.05, 0, 660);
+  }
+  let hum = null;
+  function startHum() {
+    if (hum) return;
+    const c = ac();
+    const osc = c.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = 100;
+    const pitchLfo = c.createOscillator();
+    pitchLfo.frequency.value = 6;
+    const pitchDepth = c.createGain();
+    pitchDepth.gain.value = 14;
+    pitchLfo.connect(pitchDepth).connect(osc.frequency);
+    const filt = c.createBiquadFilter();
+    filt.type = "lowpass";
+    filt.frequency.value = 280;
+    filt.Q.value = 3;
+    const amp = c.createGain();
+    amp.gain.value = 0.03;
+    const ampLfo = c.createOscillator();
+    ampLfo.frequency.value = 2.7;
+    const ampDepth = c.createGain();
+    ampDepth.gain.value = 0.012;
+    ampLfo.connect(ampDepth).connect(amp.gain);
+    const master = c.createGain();
+    master.gain.value = muted ? 0 : 1;
+    osc.connect(filt).connect(amp).connect(master).connect(c.destination);
+    osc.start();
+    pitchLfo.start();
+    ampLfo.start();
+    hum = { master };
+  }
+
+  const LIA = {
+    start: [
+      "Oriente les miroirs pour que le <strong>laser</strong> atteigne la cible. Ça devrait suffire à ton niveau d'attention.",
+      "Un labyrinthe, un faisceau, une cible. Prends ton temps, il t'en faudra.",
+      "Tu vas adorer. Ou pas. De toute façon, je t'observe."
+    ],
+    split: [
+      "Un <strong>séparateur</strong> laisse passer une partie du faisceau et renvoie l'autre. Deux cibles, donc deux fois plus d'occasions de te tromper.",
+      "Le carré pointillé, c'est le séparateur. Il ne choisit pas à ta place. Quelle générosité."
+    ],
+    prism: [
+      "Un <strong>prisme</strong> sépare le rouge du reste de la lumière. Les cibles, elles, ont des goûts précis.",
+      "Le triangle disperse la lumière. Ce qui arrive au bout n'est pas forcément ce que tu imagines."
+    ],
+    filter: [
+      "Un <strong>filtre</strong> ne laisse passer qu'une couleur. Regarde la teinte de la cible avant de t'énerver.",
+      "Le filtre colore ce qui le traverse, et il bloque le reste. Ta lumière n'est plus si blanche, tu sais."
+    ],
+    oneway: [
+      "Un miroir à <strong>sens unique</strong> ne réfléchit que par sa face claire. De l'autre côté, il laisse tout passer. Comme certaines promesses."
+    ],
+    portal: [
+      "Un <strong>téléporteur</strong> avale le laser par une porte et le recrache par l'autre, dans la même direction. Ne demande pas où il est passé, il est déjà ailleurs."
+    ],
+    tries: [
+      "Tu tournes au hasard ? C'est une stratégie, paraît-il. Pas la meilleure, mais je comprends le besoin d'espoir.",
+      "Chaque clic est un pari, et tu perds à chaque fois. Suis le faisceau plutôt que de le deviner.",
+      "Un miroir ne mord pas. Tu peux donc le tourner sans crainte. Le laser, lui, n'attendra pas."
+    ],
+    win: [
+      "Le laser est arrivé partout où il devait, dans la bonne couleur. Je retiens mon applaudissement.",
+      "Bravo. Tu viens de faire ce qu'un miroir sait faire tout seul. Félicitations quand même.",
+      "C'est fait. Le futur appartient à ceux qui suivent la lumière. Toi, tu as suivi le faisceau, c'est un début."
+    ],
+    next: [
+      "Nouveau labyrinthe, nouvelles impasses. Ne me déçois pas, mes attentes sont modestes."
+    ]
+  };
+
+  let level = 1;
+  let n = 7;
+  let emitY = 0;
+  let targets = [];
+  let targetReq = new Map();
+  let mirrors = new Map();
+  let filters = new Map();
+  let walls = new Set();
+  let hasSplit = false;
+  let hasPrism = false;
+  let hasFilter = false;
+  let hasOneWay = false;
+  let hasPortal = false;
+  let portals = new Map();
+  let moves = 0;
+  let won = false;
+  let W = 0;
+  let raf = 0;
+  let tNow = 0;
+
+  const canvas = document.getElementById("board");
+  const ctx = canvas.getContext("2d");
+  const liaEl = document.getElementById("lia");
+  const statsEl = document.getElementById("stats");
+  const levelEl = document.getElementById("levelLabel");
+  const nextBtn = document.getElementById("nextBtn");
+  const shuffleBtn = document.getElementById("shuffleBtn");
+
+  function say(cat) {
+    liaEl.innerHTML = pick(LIA[cat]);
+  }
+
+  // --- Génération du chemin du laser -----------------------------------------
+  function genPath(size) {
+    for (let tries = 0; tries < 4000; tries++) {
+      const start = { x: 0, y: rnd(size) };
+      let tgt;
+      do {
+        tgt = { x: Math.floor(size / 2) + rnd(size - Math.floor(size / 2)), y: rnd(size) };
+      } while (manhattan(tgt, start) < size - 1);
+
+      const path = [start];
+      const vis = new Set([key(start)]);
+      let cur = start;
+      let reached = false;
+
+      for (let s = 0; s < size * size; s++) {
+        const opts = DIRS
+          .map((d) => ({ x: cur.x + d.x, y: cur.y + d.y }))
+          .filter((c) => c.x >= 0 && c.y >= 0 && c.x < size && c.y < size && !vis.has(key(c)));
+        if (opts.some((o) => eq(o, tgt))) {
+          path.push(tgt);
+          reached = true;
+          break;
+        }
+        if (!opts.length) break;
+        opts.sort((a, b) => manhattan(a, tgt) - manhattan(b, tgt));
+        const next = Math.random() < 0.55 ? opts[0] : pick(opts);
+        path.push(next);
+        vis.add(key(next));
+        cur = next;
+      }
+
+      if (!reached) continue;
+
+      let turns = 0;
+      for (let i = 1; i < path.length - 1; i++) {
+        if (!eq(sub(path[i], path[i - 1]), sub(path[i + 1], path[i]))) turns++;
+      }
+      if (turns >= 3 && path.length >= size) {
+        return { path, target: tgt };
+      }
+    }
+
+    // Repli garanti : un trajet en L
+    const sy = rnd(size);
+    const ty = (sy + Math.floor(size / 2)) % size;
+    const path = [];
+    for (let x = 0; x < size; x++) path.push({ x, y: sy });
+    const step = ty > sy ? 1 : -1;
+    for (let y = sy + step; ; y += step) {
+      path.push({ x: size - 1, y });
+      if (y === ty) break;
+    }
+    return { path, target: path[path.length - 1] };
+  }
+
+  // Marche aléatoire de start vers goal, sans toucher aux cases "blocked"
+  function genWalk(start, first, goal, blocked, size) {
+    for (let tries = 0; tries < 300; tries++) {
+      const path = [start, first];
+      const vis = new Set(blocked);
+      vis.add(key(start));
+      vis.add(key(first));
+      let cur = first;
+      let ok = false;
+      for (let s = 0; s < size * size; s++) {
+        const opts = DIRS
+          .map((d) => ({ x: cur.x + d.x, y: cur.y + d.y }))
+          .filter((c) => c.x >= 0 && c.y >= 0 && c.x < size && c.y < size && !vis.has(key(c)));
+        if (opts.some((o) => eq(o, goal))) {
+          path.push(goal);
+          ok = true;
+          break;
+        }
+        if (!opts.length) break;
+        opts.sort((a, b) => manhattan(a, goal) - manhattan(b, goal));
+        const nx = Math.random() < 0.55 ? opts[0] : pick(opts);
+        path.push(nx);
+        vis.add(key(nx));
+        cur = nx;
+      }
+      if (ok) return path;
+    }
+    return null;
+  }
+
+  // Ajoute un séparateur ("split") ou un prisme ("prism") sur une case droite du chemin,
+  // avec une seconde cible atteinte par la branche déviée. Retourne les cases de cette branche.
+  function tryAddBranch(path, kind, blocked) {
+    const idx = [];
+    for (let i = 1; i < path.length - 1; i++) {
+      if (eq(sub(path[i], path[i - 1]), sub(path[i + 1], path[i])) && !mirrors.has(key(path[i]))) idx.push(i);
+    }
+    for (let attempt = 0; attempt < 30 && idx.length; attempt++) {
+      const i = idx.splice(rnd(idx.length), 1)[0];
+      const c = path[i];
+      const din = sub(path[i], path[i - 1]);
+      for (const dp of perp(din).sort(() => Math.random() - 0.5)) {
+        const first = { x: c.x + dp.x, y: c.y + dp.y };
+        if (first.x < 0 || first.y < 0 || first.x >= n || first.y >= n) continue;
+        if (blocked.has(key(first))) continue;
+        for (let g = 0; g < 25; g++) {
+          const goal = { x: rnd(n), y: rnd(n) };
+          if (blocked.has(key(goal)) || manhattan(goal, c) < 3) continue;
+          const p2 = genWalk(c, first, goal, blocked, n);
+          if (!p2) continue;
+
+          const tS = eq(reflectDiscrete(din, 0), dp) ? 0 : 1;
+          mirrors.set(key(c), { x: c.x, y: c.y, t: tS, sol: tS, kind, a: 0, target: 0, from: 0, rotStart: null });
+          for (let j = 1; j < p2.length - 1; j++) {
+            const di = sub(p2[j], p2[j - 1]);
+            const dn = sub(p2[j + 1], p2[j]);
+            if (!eq(di, dn)) {
+              const t = eq(reflectDiscrete(di, 0), dn) ? 0 : 1;
+              mirrors.set(key(p2[j]), { x: p2[j].x, y: p2[j].y, t, sol: t, a: 0, target: 0, from: 0, rotStart: null });
+            }
+          }
+          targets.push(goal);
+          return p2;
+        }
+      }
+    }
+    return null;
+  }
+
+  // --- Construction d'un niveau (candidat, validé ensuite) ------------------
+  // Téléporteur : le laser entre par la porte A et ressort de la porte B,
+  // dans la même direction. La branche sortante part de B jusqu'à la cible.
+  function tryTeleport(path, goal) {
+    const idx = [];
+    for (let i = 2; i < path.length - 1; i++) idx.push(i);
+    idx.sort(() => Math.random() - 0.5);
+    for (const i of idx) {
+      const din = sub(path[i], path[i - 1]);
+      const head = new Set(path.slice(0, i + 1).map(key));
+      for (let g = 0; g < 25; g++) {
+        const B = { x: rnd(n), y: rnd(n) };
+        if (head.has(key(B)) || eq(B, goal) || manhattan(B, path[i]) < 2) continue;
+        const first = { x: B.x + din.x, y: B.y + din.y };
+        if (first.x < 0 || first.y < 0 || first.x >= n || first.y >= n) continue;
+        if (head.has(key(first)) || eq(first, goal)) continue;
+        const walk = genWalk(B, first, goal, head, n);
+        if (!walk) continue;
+        return { cut: i, B, din, walk };
+      }
+    }
+    return null;
+  }
+
+  // Miroir du trajet : orientation de la solution, parfois à sens unique
+  function addPathMirror(c, din, dout, useExtras) {
+    const t = eq(reflectDiscrete(din, 0), dout) ? 0 : 1;
+    let oneWay = false;
+    let sFace = 1;
+    if (useExtras && level >= 2 && Math.random() < 0.5) {
+      const a = angleOf(t);
+      const dn = din.x * -Math.sin(a) + din.y * Math.cos(a);
+      sFace = dn > 0 ? -1 : 1;   // la face avant regarde le faisceau qui arrive
+      oneWay = true;
+      hasOneWay = true;
+    }
+    mirrors.set(key(c), { x: c.x, y: c.y, t, sol: t, oneWay, s: sFace, a: 0, target: 0, from: 0, rotStart: null });
+  }
+
+  // --- Construction d'un niveau (candidat, validé ensuite) ---------------------
+  function buildLevel(useExtras) {
+    n = Math.min(N_MAX, 7 + Math.floor((level - 1) / 2));
+    const gen = genPath(n);
+    const goal = gen.target;
+    let path = gen.path;
+    targets = [goal];
+    targetReq = new Map();
+    emitY = path[0].y;
+
+    mirrors = new Map();
+    filters = new Map();
+    portals = new Map();
+    walls = new Set();
+    moves = 0;
+    won = false;
+    hasSplit = false;
+    hasPrism = false;
+    hasFilter = false;
+    hasOneWay = false;
+    hasPortal = false;
+
+    // Segments du faisceau : chacun part d'une case avec une direction d'entrée
+    const segments = [{ cells: path, dirIn: E }];
+
+    if (useExtras && level >= 5) {
+      const tp = tryTeleport(path, goal);
+      if (tp) {
+        const head = path.slice(0, tp.cut + 1);
+        const A = head[head.length - 1];
+        segments[0] = { cells: head, dirIn: E };
+        segments.push({ cells: tp.walk, dirIn: tp.din });
+        portals.set(key(A), { x: A.x, y: A.y, to: { x: tp.B.x, y: tp.B.y } });
+        portals.set(key(tp.B), { x: tp.B.x, y: tp.B.y, to: { x: A.x, y: A.y } });
+        hasPortal = true;
+        path = head;
+      }
+    }
+
+    const used = new Set();
+    segments.forEach((seg) => seg.cells.forEach((c) => used.add(key(c))));
+
+    // Miroirs du trajet, segment par segment
+    for (const seg of segments) {
+      const cells = seg.cells;
+      for (let k = 0; k < cells.length - 1; k++) {
+        const din = k === 0 ? seg.dirIn : sub(cells[k], cells[k - 1]);
+        const dout = sub(cells[k + 1], cells[k]);
+        if (!eq(din, dout)) addPathMirror(cells[k], din, dout, useExtras);
+      }
+    }
+
+    if (useExtras && level >= 2) {
+      const p2 = tryAddBranch(path, "split", used);
+      if (p2) {
+        p2.forEach((c) => used.add(key(c)));
+        hasSplit = true;
+      }
+    }
+    if (useExtras && level >= 4) {
+      const p3 = tryAddBranch(path, "prism", used);
+      if (p3) {
+        p3.forEach((c) => used.add(key(c)));
+        hasPrism = true;
+      }
+    }
+    if (useExtras && level >= 3) {
+      const cands = [];
+      for (let i = 1; i < path.length - 1; i++) {
+        if (eq(sub(path[i], path[i - 1]), sub(path[i + 1], path[i])) && !mirrors.has(key(path[i]))) cands.push(path[i]);
+      }
+      if (cands.length) {
+        const c = pick(cands);
+        filters.set(key(c), { x: c.x, y: c.y, mask: pick([1, 2, 4]) });
+        used.add(key(c));
+        hasFilter = true;
+      }
+    }
+
+    // Murs et décors hors du trajet
+    const wallP = Math.min(0.26, 0.1 + 0.015 * level);
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const k = x + "," + y;
+        if (used.has(k)) continue;
+        const r = Math.random();
+        if (r < wallP) {
+          walls.add(k);
+        } else if (r < wallP + 0.08) {
+          mirrors.set(k, { x, y, t: rnd(2), sol: null, oneWay: Math.random() < 0.3, s: rnd(2) ? 1 : -1, a: 0, target: 0, from: 0, rotStart: null });
+        }
+      }
+    }
+    // Obstacles en segments
+    const segs = Math.floor(n / 3) + Math.min(3, Math.floor(level / 3));
+    for (let i = 0; i < segs; i++) {
+      let x = rnd(n);
+      let y = rnd(n);
+      const d = pick(DIRS);
+      const len = 2 + rnd(3);
+      for (let j = 0; j < len; j++) {
+        if (x < 0 || y < 0 || x >= n || y >= n) break;
+        const k = x + "," + y;
+        if (used.has(k)) break;
+        mirrors.delete(k);
+        walls.add(k);
+        x += d.x;
+        y += d.y;
+      }
+    }
+
+    // Validation : la solution doit faire arriver une couleur unique à chaque cible
+    mirrors.forEach((m) => {
+      if (m.sol !== null) m.target = angleOf(m.sol);
+    });
+    const res = trace(false);
+    for (const t of targets) {
+      const set = res.arrivals.get(key(t));
+      if (!set || set.size !== 1) return false;
+      targetReq.set(key(t), [...set][0]);
+    }
+    return trace(false).win;
+  }
+
+  function genLevel() {
+    let ok = false;
+    for (let a = 0; a < 200 && !ok; a++) ok = buildLevel(true);
+    if (!ok) buildLevel(false);
+    scramble(false);
+    say(hasFilter ? "filter" : hasPrism ? "prism" : hasPortal ? "portal" : hasOneWay ? "oneway" : hasSplit ? "split" : "start");
+  }
+
+  // Mélange les miroirs ; animé si demandé, sinon posé d'un coup
+  function scramble(animate) {
+    const solved = [...mirrors.values()].filter((m) => m.sol !== null);
+    for (const m of solved) m.t = rnd(2);
+    if (solved.length && solved.every((m) => m.t === m.sol)) {
+      const m = pick(solved);
+      m.t = 1 - m.t;
+    }
+    const now = performance.now();
+    mirrors.forEach((m) => {
+      if (m.sol === null) m.t = rnd(2);
+      m.from = m.a;
+      m.target = angleOf(m.t);
+      if (animate) {
+        m.rotStart = now;
+      } else {
+        m.a = m.target;
+        m.from = m.target;
+        m.rotStart = null;
+      }
+    });
+    moves = 0;
+    won = false;
+    nextBtn.classList.add("hidden");
+    statsEl.textContent = "Coups : 0";
+    kick();
+  }
+
+  // --- Simulation du laser (branches, couleurs, filtres) ---------------------
+  // useAnim = true : angles animés (affichage) ; false : angles finaux (victoire)
+  function trace(useAnim) {
+    const beams = [];
+    const hit = new Set();
+    const arrivals = new Map();
+    const tkeys = new Set(targets.map(key));
+    const stack = [{ p: { x: 0, y: emitY + 0.5 }, d: { x: 1, y: 0 }, cx: 0, cy: emitY, skipSeen: false, mask: 7 }];
+    const seen = new Set();
+    let reason = "";
+    let budget = 3000;
+
+    while (stack.length && budget > 0) {
+      const b = stack.pop();
+      let p = b.p;
+      let d = b.d;
+      let cx = b.cx;
+      let cy = b.cy;
+      let mask = b.mask;
+      let pts = [{ x: p.x, y: p.y }];
+      let skipSeen = b.skipSeen;
+      let ended = false;
+      let noPortal = false;
+
+      while (budget-- > 0) {
+        if (cx < 0 || cy < 0 || cx >= n || cy >= n) {
+          pts.push({ x: p.x, y: p.y });
+          reason = reason || "bord";
+          break;
+        }
+        const k = cx + "," + cy;
+        if (walls.has(k)) {
+          pts.push({ x: p.x, y: p.y });
+          reason = reason || "mur";
+          break;
+        }
+        if (tkeys.has(k)) {
+          if (!arrivals.has(k)) arrivals.set(k, new Set());
+          arrivals.get(k).add(mask);
+          pts.push({ x: cx + 0.5, y: cy + 0.5 });
+          if (targetReq.get(k) === mask) hit.add(k);
+          else reason = reason || "couleur";
+          break;
+        }
+        if (!skipSeen) {
+          const sk = k + "|" + d.x + "," + d.y + "|" + mask;
+          if (seen.has(sk)) {
+            pts.push({ x: p.x, y: p.y });
+            reason = reason || "boucle";
+            break;
+          }
+          seen.add(sk);
+        }
+        skipSeen = false;
+
+        // Téléporteur : le laser ressort de l'autre porte, même direction
+        if (!noPortal && portals.has(k)) {
+          const to = portals.get(k).to;
+          pts.push({ x: cx + 0.5, y: cy + 0.5 });
+          beams.push({ pts, mask });
+          pts = [{ x: to.x + 0.5, y: to.y + 0.5 }];
+          cx = to.x;
+          cy = to.y;
+          p = { x: to.x + 0.5, y: to.y + 0.5 };
+          noPortal = true;
+          skipSeen = true;
+          continue;
+        }
+        noPortal = false;
+
+        // Filtre : ne laisse passer que sa couleur, à l'entrée de la case
+        const f = filters.get(k);
+        if (f) {
+          const nm = mask & f.mask;
+          if (nm !== mask) {
+            pts.push({ x: p.x, y: p.y });
+            beams.push({ pts, mask });
+            pts = [{ x: p.x, y: p.y }];
+            mask = nm;
+          }
+          if (mask === 0) {
+            reason = reason || "filtre";
+            ended = true;
+            break;
+          }
+        }
+
+        const dx = Math.abs(d.x) < EPS ? 0 : d.x;
+        const dy = Math.abs(d.y) < EPS ? 0 : d.y;
+        const tx = dx > 0 ? (cx + 1 - p.x) / dx : dx < 0 ? (cx - p.x) / dx : Infinity;
+        const ty = dy > 0 ? (cy + 1 - p.y) / dy : dy < 0 ? (cy - p.y) / dy : Infinity;
+        const tExit = Math.max(0, Math.min(tx, ty));
+
+        const m = mirrors.get(k);
+        if (m) {
+          const a = useAnim ? m.a : m.target;
+          const mv = { x: Math.cos(a), y: Math.sin(a) };
+          const C = { x: cx + 0.5, y: cy + 0.5 };
+          const w = { x: C.x - p.x, y: C.y - p.y };
+          const den = cross({ x: dx, y: dy }, mv);
+          // Sens unique : seule la face avant réfléchit (normale = m.s * (-mv.y, mv.x))
+          const fromFront = !m.oneWay || dx * m.s * -mv.y + dy * m.s * mv.x < 0;
+          if (fromFront && Math.abs(den) > 1e-9) {
+            const t = cross(w, mv) / den;
+            const u = cross(w, { x: dx, y: dy }) / den;
+            if (t > 1e-6 && t <= tExit + 1e-9 && Math.abs(u) <= MIRROR_HALF) {
+              p = { x: p.x + dx * t, y: p.y + dy * t };
+              pts.push({ x: p.x, y: p.y });
+              const dot = dx * mv.x + dy * mv.y;
+              const nd = { x: 2 * dot * mv.x - dx, y: 2 * dot * mv.y - dy };
+              if (Math.abs(nd.x) < EPS) nd.x = 0;
+              if (Math.abs(nd.y) < EPS) nd.y = 0;
+
+              if (m.kind === "split") {
+                // Séparateur : la branche réfléchie part d'ici, le faisceau continue tout droit
+                stack.push({ p: { x: p.x, y: p.y }, d: nd, cx, cy, skipSeen: true, mask });
+                beams.push({ pts, mask });
+                pts = [{ x: p.x, y: p.y }];
+                skipSeen = true;
+                continue;
+              }
+              if (m.kind === "prism") {
+                // Prisme : le rouge est dévié, le vert et le bleu continuent tout droit
+                const dev = mask & 1;
+                const straight = mask & 6;
+                if (dev) stack.push({ p: { x: p.x, y: p.y }, d: nd, cx, cy, skipSeen: true, mask: dev });
+                if (straight) {
+                  beams.push({ pts, mask });
+                  pts = [{ x: p.x, y: p.y }];
+                  mask = straight;
+                  skipSeen = true;
+                  continue;
+                }
+                beams.push({ pts, mask });
+                ended = true;
+                break;
+              }
+              d = nd;
+              continue;
+            }
+          }
+        }
+
+        // Avance jusqu'au bord de la case
+        p = { x: p.x + dx * tExit, y: p.y + dy * tExit };
+        const stepX = tx <= tExit + 1e-9;
+        const stepY = ty <= tExit + 1e-9;
+        if (stepX) {
+          cx += dx > 0 ? 1 : -1;
+          p.x = dx > 0 ? cx : cx + 1;
+        }
+        if (stepY) {
+          cy += dy > 0 ? 1 : -1;
+          p.y = dy > 0 ? cy : cy + 1;
+        }
+      }
+      if (!ended && mask) beams.push({ pts, mask });
+    }
+
+    const win = targets.length > 0 && targets.every((t) => hit.has(key(t)));
+    return { win, beams, reason, hit, arrivals };
+  }
+
+  // --- Rendu ------------------------------------------------------------------
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  function render(res) {
+    const s = W / n;
+    if (!s) return;
+    ctx.clearRect(0, 0, W, W);
+
+    // Grille
+    ctx.strokeStyle = css("--cell-line");
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) {
+      ctx.moveTo(i * s, 0); ctx.lineTo(i * s, W);
+      ctx.moveTo(0, i * s); ctx.lineTo(W, i * s);
+    }
+    ctx.stroke();
+
+    // Murs
+    ctx.fillStyle = css("--wall");
+    ctx.strokeStyle = css("--wall-line");
+    ctx.lineWidth = 1;
+    walls.forEach((k) => {
+      const [x, y] = k.split(",").map(Number);
+      ctx.beginPath();
+      ctx.roundRect(x * s + s * 0.08, y * s + s * 0.08, s * 0.84, s * 0.84, s * 0.12);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // Téléporteurs
+    portals.forEach((pt) => {
+      const cx = (pt.x + 0.5) * s;
+      const cy = (pt.y + 0.5) * s;
+      ctx.beginPath();
+      ctx.arc(cx, cy, s * 0.3, 0, Math.PI * 2);
+      ctx.strokeStyle = "#b98cff";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, s * 0.12, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(185, 140, 255, 0.35)";
+      ctx.fill();
+    });
+
+    // Filtres colorés
+    filters.forEach((f) => {
+      const cx = (f.x + 0.5) * s;
+      const cy = (f.y + 0.5) * s;
+      const col = colorOf(f.mask);
+      ctx.save();
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.roundRect(cx - s * 0.3, cy - s * 0.3, s * 0.6, s * 0.6, s * 0.1);
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(cx - s * 0.3, cy - s * 0.3, s * 0.6, s * 0.6, s * 0.1);
+      ctx.stroke();
+    });
+
+    // Source
+    ctx.fillStyle = css("--laser");
+    ctx.beginPath();
+    ctx.roundRect(-s * 0.1, emitY * s + s * 0.3, s * 0.25, s * 0.4, 3);
+    ctx.fill();
+
+    // Cibles : anneau de la couleur attendue, vert une fois atteinte
+    targets.forEach((t) => {
+      const tx = (t.x + 0.5) * s;
+      const ty = (t.y + 0.5) * s;
+      const req = targetReq.get(key(t));
+      const col = res.hit.has(key(t)) ? css("--ok") : req ? colorOf(req) : css("--target");
+      ctx.beginPath();
+      ctx.arc(tx, ty, s * 0.26, 0, Math.PI * 2);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = Math.max(2, s * 0.06);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(tx, ty, s * 0.08, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+    });
+
+    // Miroirs, séparateurs, prismes
+    const L = s * MIRROR_HALF;
+    mirrors.forEach((m) => {
+      const cx = (m.x + 0.5) * s;
+      const cy = (m.y + 0.5) * s;
+      if (m.kind === "split") {
+        ctx.beginPath();
+        ctx.roundRect(cx - s * 0.2, cy - s * 0.2, s * 0.4, s * 0.4, s * 0.06);
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = "rgba(155, 230, 255, 0.45)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (m.kind === "prism") {
+        ctx.beginPath();
+        ctx.moveTo(cx - s * 0.22, cy + s * 0.18);
+        ctx.lineTo(cx + s * 0.22, cy + s * 0.18);
+        ctx.lineTo(cx, cy - s * 0.22);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.06)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.5)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      const dx = Math.cos(m.a) * L;
+      const dy = Math.sin(m.a) * L;
+      ctx.beginPath();
+      ctx.moveTo(cx - dx, cy - dy);
+      ctx.lineTo(cx + dx, cy + dy);
+      ctx.strokeStyle = m.kind === "split" ? "#9be6ff" : m.kind === "prism" ? "#ffe9a8" : css("--mirror");
+      ctx.lineWidth = Math.max(3, s * 0.065);
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      if (m.oneWay) {
+        const nx = -Math.sin(m.a) * m.s;
+        const ny = Math.cos(m.a) * m.s;
+        const ox = cx + nx * s * 0.14;
+        const oy = cy + ny * s * 0.14;
+        ctx.beginPath();
+        ctx.moveTo(ox - Math.cos(m.a) * L * 0.8, oy - Math.sin(m.a) * L * 0.8);
+        ctx.lineTo(ox + Math.cos(m.a) * L * 0.8, oy + Math.sin(m.a) * L * 0.8);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+        ctx.lineWidth = 2;
+        ctx.lineCap = "round";
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, s * 0.035, 0, Math.PI * 2);
+      ctx.fillStyle = css("--pivot");
+      ctx.fill();
+    });
+
+    // Faisceaux, regroupés par couleur
+    const groups = new Map();
+    res.beams.forEach((b) => {
+      if (b.pts.length < 2) return;
+      if (!groups.has(b.mask)) groups.set(b.mask, []);
+      groups.get(b.mask).push(b.pts);
+    });
+
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    groups.forEach((polys, mask) => {
+      const col = colorOf(mask);
+      ctx.beginPath();
+      polys.forEach((pts) => {
+        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x * s, p.y * s) : ctx.lineTo(p.x * s, p.y * s)));
+      });
+
+      // Bloom
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.strokeStyle = col;
+      const bloom = [
+        [s * 0.52, 0.035],
+        [s * 0.34, 0.06],
+        [s * 0.19, 0.11],
+        [s * 0.09, 0.22]
+      ];
+      for (const [w, a] of bloom) {
+        ctx.globalAlpha = a;
+        ctx.lineWidth = w;
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Cœur
+      ctx.strokeStyle = col;
+      ctx.lineWidth = s * 0.05;
+      ctx.stroke();
+      ctx.strokeStyle = mask === 7 || mask === 4 ? css("--laser-core") : "rgba(255, 255, 255, 0.75)";
+      ctx.lineWidth = s * 0.018;
+      ctx.stroke();
+
+      // Flux de lumière
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.setLineDash([s * 0.45, s * 1.1]);
+      ctx.lineDashOffset = -tNow * s * 0.0028;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.lineWidth = s * 0.05;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    });
+  }
+
+  // Boucle d'animation : rotations, flux de lumière, état de victoire
+  function frame(now) {
+    tNow = now;
+    let moving = false;
+    mirrors.forEach((m) => {
+      if (m.rotStart === null) return;
+      const p = (now - m.rotStart) / ROT_MS;
+      if (p >= 1) {
+        m.a = m.target;
+        m.rotStart = null;
+      } else {
+        m.a = m.from + (m.target - m.from) * easeInOut(Math.max(0, p));
+        moving = true;
+      }
+    });
+
+    render(trace(true));
+
+    if (!won) {
+      const logic = trace(false);
+      if (logic.win) {
+        won = true;
+        statsEl.textContent = "Niveau " + level + " terminé en " + moves + " coup" + (moves > 1 ? "s" : "");
+        say("win");
+        sfxWin();
+        nextBtn.classList.remove("hidden");
+      } else if (!moving) {
+        const why = {
+          mur: "bloqué par un mur",
+          bord: "sorti du labyrinthe",
+          boucle: "pris dans une boucle",
+          filtre: "bloqué par un filtre",
+          couleur: "de la mauvaise couleur"
+        }[logic.reason] || "";
+        const cibles = targets.length > 1 ? " · cibles " + logic.hit.size + "/" + targets.length : "";
+        const msg = why ? " · le laser arrive " + why : "";
+        statsEl.textContent = "Coups : " + moves + cibles + msg;
+      }
+    }
+
+    raf = requestAnimationFrame(frame);
+  }
+
+  function kick() {
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+
+  // --- Interaction ------------------------------------------------------------
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(r.width * dpr);
+    canvas.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    W = r.width;
+    render(trace(true));
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!muted) startHum();
+    if (won) return;
+    const r = canvas.getBoundingClientRect();
+    const s = r.width / n;
+    const x = Math.floor((e.clientX - r.left) / s);
+    const y = Math.floor((e.clientY - r.top) / s);
+    if (x < 0 || y < 0 || x >= n || y >= n) return;
+    const k = x + "," + y;
+    if (walls.has(k)) return;
+    const m = mirrors.get(k);
+    if (!m) return;
+
+    m.t = 1 - m.t;
+    m.from = m.a;
+    m.target = angleOf(m.t);
+    m.rotStart = performance.now();
+    sfxRotate();
+    moves++;
+    statsEl.textContent = "Coups : " + moves;
+    if (moves % 8 === 0) say("tries");
+    kick();
+  });
+
+  shuffleBtn.addEventListener("click", () => {
+    sfxRotate();
+    scramble(true);
+    say("start");
+  });
+
+  nextBtn.addEventListener("click", () => {
+    sfxNext();
+    level++;
+    levelEl.textContent = "Niveau " + level;
+    genLevel();
+    resize();
+  });
+
+  const soundBtn = document.getElementById("soundBtn");
+  soundBtn.addEventListener("click", () => {
+    muted = !muted;
+    soundBtn.textContent = muted ? "Son : off" : "Son : on";
+    soundBtn.setAttribute("aria-pressed", String(!muted));
+    if (!muted) {
+      ac();
+      startHum();
+    }
+    if (hum) hum.master.gain.setTargetAtTime(muted ? 0 : 1, audioCtx.currentTime, 0.08);
+  });
+
+  window.addEventListener("resize", resize);
+
+  // Démarrage
+  levelEl.textContent = "Niveau " + level;
+  genLevel();
+  resize();
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+})();
+</script>
+</body>
+</html>

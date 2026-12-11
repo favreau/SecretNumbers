@@ -1,0 +1,13 @@
+{
+  "name": "Qubit Lab — Comprendre le quantique",
+  "short_name": "Qubit Lab",
+  "description": "Explore les qubits, les portes quantiques et la mesure.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090d18",
+  "theme_color": "#090d18",
+  "icons": [{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Onde quantique — Mesure et effondrement",
+  "short_name": "Onde quantique",
+  "description": "Visualise la fonction d’onde, la probabilité et la réduction lors d’une mesure.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090d18",
+  "theme_color": "#090d18",
+  "icons": [{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
