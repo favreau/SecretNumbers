@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0b0f1a"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lia explique : le mode H de la fusion</title>
+<meta name="description" content="Visualisation 3D interactive de la transition L-H dans un tokamak, avec champ magnétique et loi d'échelle du seuil de chauffage.">
+<meta name="claude:search" content="Visualisation 3D interactive de la transition L-H dans un tokamak de fusion. Le plasma en forme de D et le champ magnétique sont représentés. Réglez le chauffage, la densité, le champ et la surface pour voir la turbulence se calmer. Seuil de puissance selon la loi ITPA, d'après un article de l'EPFL.">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lia Fusion">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:#0b0f1a;color:#e8ecf5;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5;min-height:100%}
+header{padding:10px 12px 2px}
+h1{font-size:1.1rem;margin:0 0 2px}
+.sub{color:#9aa6c0;font-size:.85rem;margin:0}
+#stage{position:relative;height:38vh;min-height:220px;margin:6px 8px 0;border-radius:14px 14px 0 0;overflow:hidden;touch-action:none;background:radial-gradient(circle at 50% 40%,#1a2340,#0b0f1a 70%)}
+#stage canvas{width:100%;height:100%;display:block}
+#badge{position:absolute;left:10px;top:10px;padding:6px 12px;border-radius:999px;font-size:.8rem;font-weight:600;background:#2a1f1f;color:#ff8a6b;transition:background .4s,color .4s}
+#badge.H{background:#1d2e22;color:#7dffb0}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .8s}
+#flash.on{opacity:.35;transition:none}
+.hint{position:absolute;right:10px;bottom:8px;font-size:.72rem;color:#6d7890}
+.legend{margin:0 8px 8px;padding:6px 10px;background:#0e1424;border-radius:0 0 14px 14px;font-size:.72rem;color:#9aa6c0;line-height:1.7}
+.legend span{display:inline-block;margin-right:8px;white-space:nowrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.panel{margin:8px;padding:10px 12px;background:#121829;border-radius:12px}
+.panel h2{font-size:.9rem;margin:0 0 4px}
+label{display:block;font-size:.82rem;margin:6px 0 0}
+.sr{display:flex;align-items:center;gap:10px;margin-top:6px}
+.sr label{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;font-size:.78rem}
+.sr input{flex:0 0 42%;width:42%;min-width:0;margin:0}
+input[type=range]{width:100%;accent-color:#7aa2ff}
+.seg{display:flex;gap:8px;margin-top:6px}
+.seg button{flex:1;padding:6px;border:1px solid #2b3550;background:#0e1424;color:#c9d3ea;border-radius:10px;font-size:.85rem;cursor:pointer}
+.seg button.on{background:#7aa2ff;color:#0b0f1a;border-color:#7aa2ff;font-weight:600}
+.result{margin-top:6px;font-size:.85rem}
+.formula{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.7rem;color:#9aa6c0;background:#0e1424;padding:6px;border-radius:8px;margin-top:6px;overflow-x:auto;white-space:nowrap}
+.bar{margin:4px 0}
+.bar .lbl{font-size:.8rem;color:#9aa6c0;display:flex;justify-content:space-between}
+.track{height:12px;background:#1d2538;border-radius:6px;position:relative;overflow:hidden}
+.fill{height:100%;border-radius:6px;transition:width .2s}
+.card p{margin:4px 0;font-size:.85rem;color:#d4dbec}
+.mini{font-size:.78rem;color:#6d7890}
+footer{padding:2px 12px 16px;font-size:.82rem;color:#c9d3ea}
+.lia{font-style:italic;color:#7aa2ff}
+</style>
+</head>
+<body>
+<header>
+  <h1>Pourquoi le plasma se calme (parfois)</h1>
+  <p class="sub">Transition L–H dans un tokamak. Glissez sur la scène pour tourner.</p>
+</header>
+
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="badge">Mode L : turbulence forte</div>
+  <div id="flash"></div>
+  <div class="hint">glisser pour tourner</div>
+</div>
+<div class="legend">
+  <span><i class="dot" style="background:#ffb36b"></i>plasma (chaud au centre, froid au bord)</span>
+  <span><i class="dot" style="background:#7aa2ff"></i>lignes de champ magnétique</span>
+  <span><i class="dot" style="background:#e8f7ff"></i>sens du champ</span>
+  
+</div>
+
+<section class="panel">
+  <h2>Réglages</h2>
+  <label>Préréglages</label>
+  <div class="seg" id="presets">
+    <button data-preset="avant">Avant (mode L)</button>
+    <button data-preset="apres">Après (mode H)</button>
+  </div>
+  <div class="sr"><label for="P">Chauffage : <b id="Pv">60</b> MW</label><input type="range" id="P" min="0" max="150" step="1" value="60"></div>
+  <div class="sr"><label for="n">n<sub>e</sub> : <b id="nv">1.00</b> ×10<sup>20</sup> m⁻³</label><input type="range" id="n" min="0.2" max="2" step="0.05" value="1"></div>
+  <div class="sr"><label for="B">Champ B : <b id="Bv">5.3</b> T</label><input type="range" id="B" min="1" max="12" step="0.1" value="5.3"></div>
+  <div class="sr"><label for="S">Surface S : <b id="Sv">680</b> m²</label><input type="range" id="S" min="20" max="700" step="5" value="680"></div>
+  <label>Orientation du champ (∇B)</label>
+  <div class="seg" id="cfg">
+    <button data-c="fav" class="on">Favorable</button>
+    <button data-c="unf">Défavorable</button>
+  </div>
+  <div class="sr"><label for="K">Exagération : <b id="Kv">2.5</b>×</label><input type="range" id="K" min="1" max="4" step="0.1" value="2.5"></div>
+  <div class="result" id="res"></div>
+  <div class="formula">P<sub>LH</sub> = 0,0488 · n<sub>e20</sub><sup>0,717</sup> · B<sup>0,803</sup> · S<sup>0,941</sup> [MW] (×0,5 si favorable)</div>
+</section>
+
+<section class="panel">
+  <h2>Seuil vs installations réelles (chiffres de l'article)</h2>
+  <div class="bar"><div class="lbl"><span>ITER : seuil prévu</span><span>43 MW</span></div><div class="track"><div class="fill" style="width:57%;background:#7aa2ff"></div></div></div>
+  <div class="bar"><div class="lbl"><span>ITER : capacité prévue</span><span>73 MW</span></div><div class="track"><div class="fill" style="width:97%;background:#3b4560"></div></div></div>
+  <div class="bar"><div class="lbl"><span>SPARC : seuil prévu</span><span>26 MW</span></div><div class="track"><div class="fill" style="width:35%;background:#7dffb0"></div></div></div>
+  <div class="bar"><div class="lbl"><span>SPARC : capacité prévue</span><span>25 MW</span></div><div class="track"><div class="fill" style="width:33%;background:#3b4560"></div></div></div>
+  <p class="mini">Barres à l'échelle de 75 MW. Avec B = 5,3 T, S ≈ 680 m² et n ≈ 1 × 10²⁰ m⁻³, la formule retrouve l'ordre de grandeur de 43 MW.</p>
+</section>
+
+<section class="panel card">
+  <h2>Ce qui se passe, en clair</h2>
+  <p>Le plasma est le nuage lumineux qui remplit le tore. Le champ magnétique retient ce plasma sans le toucher. Les lignes bleues en hélice montrent le chemin du champ : il tourne autour du tore tout en tournant autour du plasma.</p>
+  <p>Le bord du plasma est turbulent : les tourbillons laissent filer la chaleur. Au-delà d'un certain chauffage, le bord se met à cisailler, la turbulence chute, et l'énergie reste piégée. C'est la transition du mode L au mode H.</p>
+  <p>Le seuil dépend de la densité et de l'orientation du champ. La formule est la loi d'échelle empirique ITPA présentée dans l'article de recherche. La branche basse densité de la théorie n'est pas modélisée ici.</p>
+</section>
+
+<footer>
+  <p class="lia">Lia : le plasma se calme quand il reçoit assez de chaleur. Vous, il faudrait peut-être un peu plus de chauffage.</p>
+  <p class="mini">Sources : EPFL, actualité du 20.11.2026 (CC BY-SA 4.0) ; De Lucca et al., « Theory for the power threshold of the L–H transition in tokamaks », arXiv:2605.00624 (loi ITPA, éq. 1). La forme du tore et les lignes de champ sont des représentations schématiques, pas des plans de machine. Le facteur 0,5 en configuration favorable est une approximation.</p>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+  // ---------- Loi d'échelle ITPA (arXiv:2605.00624, éq. 1) ----------
+  const pLH = (ne20, B, S, fav) => 0.0488 * Math.pow(ne20, 0.717) * Math.pow(B, 0.803) * Math.pow(S, 0.941) * (fav ? 0.5 : 1);
+
+  const $ = id => document.getElementById(id);
+  const P = $('P'), N = $('n'), Bs = $('B'), Ss = $('S'), K = $('K');
+  let cfg = 'fav';
+  let target = 0, p = 0, lastMode = 'L';
+
+  function refresh() {
+    const pow = +P.value, n = +N.value, B = +Bs.value, S = +Ss.value;
+    $('Pv').textContent = pow;
+    $('nv').textContent = n.toFixed(2);
+    $('Bv').textContent = B.toFixed(1);
+    $('Sv').textContent = S;
+    $('Kv').textContent = (+K.value).toFixed(1);
+    const th = pLH(n, B, S, cfg === 'fav');
+    target = pow >= th ? 1 : 0;
+    $('res').innerHTML = 'Seuil estimé : <b>' + th.toFixed(0) + ' MW</b> — ' +
+      (target ? 'chauffage suffisant : transition vers le mode H.' :
+                'chauffage insuffisant : le plasma reste en mode L.');
+  }
+  const PRESETS = {
+    avant: { P: 20, n: 1, B: 5.3, S: 680, cfg: 'fav' },
+    apres: { P: 70, n: 1, B: 5.3, S: 680, cfg: 'fav' }
+  };
+  document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+    const pr = PRESETS[b.dataset.preset];
+    P.value = pr.P; N.value = pr.n; Bs.value = pr.B; Ss.value = pr.S;
+    cfg = pr.cfg;
+    document.querySelectorAll('#cfg button').forEach(x => x.classList.toggle('on', x.dataset.c === cfg));
+    document.querySelectorAll('[data-preset]').forEach(x => x.classList.toggle('on', x === b));
+    showField(); refresh();
+  }));
+  [P, N, Bs, Ss, K].forEach(el => el.addEventListener('input', refresh));
+  document.querySelectorAll('#cfg button').forEach(b => b.addEventListener('click', () => {
+    cfg = b.dataset.c;
+    document.querySelectorAll('#cfg button').forEach(x => x.classList.toggle('on', x === b));
+    showField(); refresh();
+  }));
+  refresh();
+
+  // ---------- Géométrie : tore en forme de D (axe vertical Y) ----------
+  const R = 3, a = 1.2, ELONG = 1.5, TRI = 0.4;
+  // Point du plasma : rho = 0 au centre, 1 au bord ; th = angle poloïdal ; ph = angle toroïdal
+  function pt(rho, th, ph, out, o) {
+    const r = R + rho * a * Math.cos(th + TRI * Math.sin(th));
+    out[o] = r * Math.cos(ph);
+    out[o + 1] = ELONG * a * rho * Math.sin(th);
+    out[o + 2] = r * Math.sin(ph);
+  }
+  function profile(rho) {
+    const pts = [];
+    for (let i = 0; i <= 96; i++) {
+      const th = (i / 96) * Math.PI * 2;
+      pts.push(new THREE.Vector2(R + rho * a * Math.cos(th + TRI * Math.sin(th)), ELONG * a * rho * Math.sin(th)));
+    }
+    return pts;
+  }
+
+  const canvas = $('c');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  camera.position.set(0, 4.5, 10.5);
+  camera.lookAt(0, 0, 0);
+
+  const group = new THREE.Group();
+  scene.add(group);
+
+  // Enceinte du tokamak (fil de fer discret)
+  const wall = new THREE.Mesh(new THREE.LatheGeometry(profile(1.25), 72),
+    new THREE.MeshBasicMaterial({ color: 0x5a6aa0, wireframe: true, transparent: true, opacity: 0.18 }));
+  group.add(wall);
+
+  // Surface lumineuse du plasma : le tore visible
+  const plasmaSkin = new THREE.Mesh(new THREE.LatheGeometry(profile(1), 72),
+    new THREE.MeshBasicMaterial({ color: 0xff6a2a, transparent: true, opacity: 0.09,
+      side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+  group.add(plasmaSkin);
+
+  // Lignes de champ toroïdales (faibles, en anneaux)
+  const ringMat = new THREE.LineBasicMaterial({ color: 0x7aa2ff, transparent: true, opacity: 0.2 });
+  for (let k = 0; k < 4; k++) {
+    const th = (k / 4) * Math.PI * 2 + 0.3;
+    const pts = [];
+    for (let i = 0; i <= 120; i++) {
+      const v = new Float32Array(3);
+      pt(1.1, th, (i / 120) * Math.PI * 2, v, 0);
+      pts.push(new THREE.Vector3(v[0], v[1], v[2]));
+    }
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), ringMat));
+  }
+
+  // Lignes de champ hélicoïdales : deux configurations (sens de torsion opposé)
+  function helixGroup(q, color) {
+    const g = new THREE.Group();
+    for (let L = 0; L < 6; L++) {
+      const pts = [];
+      for (let i = 0; i <= 240; i++) {
+        const ph = (i / 240) * Math.PI * 2;
+        const th = q * ph + (L * Math.PI * 2) / 6;
+        const v = new Float32Array(3);
+        pt(1.12, th, ph, v, 0);
+        pts.push(new THREE.Vector3(v[0], v[1], v[2]));
+      }
+      g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 })));
+    }
+    return g;
+  }
+  const helixFav = helixGroup(3, 0x7aa2ff);
+  const helixUnf = helixGroup(-3, 0xc08bff);
+  group.add(helixFav, helixUnf);
+  function showField() { helixFav.visible = cfg === 'fav'; helixUnf.visible = cfg === 'unf'; }
+  showField();
+
+  // Sprite rond (halo) pour les particules
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const g2 = cv.getContext('2d');
+  const grad = g2.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.7)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g2.fillStyle = grad; g2.fillRect(0, 0, 64, 64);
+  const sprite = new THREE.CanvasTexture(cv);
+
+  // Particules du plasma, réparties dans le volume du D
+  const NP = 4000;
+  const pos = new Float32Array(NP * 3), col = new Float32Array(NP * 3);
+  const seed = new Float32Array(NP * 4); // ph (dérive toroïdale), th0, rho0, phase
+  for (let i = 0; i < NP; i++) {
+    seed[i * 4] = Math.random() * Math.PI * 2;
+    seed[i * 4 + 1] = Math.random() * Math.PI * 2;
+    seed[i * 4 + 2] = Math.sqrt(Math.random());
+    seed[i * 4 + 3] = Math.random() * 10;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const points = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 0.24, map: sprite, vertexColors: true, transparent: true,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+  group.add(points);
+
+  // Points lumineux qui parcourent les lignes de champ : indiquent le sens
+  const ND = 90;
+  const dpos = new Float32Array(ND * 3), dph = new Float32Array(ND);
+  for (let d = 0; d < ND; d++) dph[d] = Math.random() * Math.PI * 2;
+  const dgeo = new THREE.BufferGeometry();
+  dgeo.setAttribute('position', new THREE.BufferAttribute(dpos, 3));
+  const dots = new THREE.Points(dgeo, new THREE.PointsMaterial({
+    size: 0.2, map: sprite, color: 0xe8f7ff, transparent: true,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+  group.add(dots);
+
+  const coreC = [1.0, 0.97, 0.7], edgeC = [1.0, 0.3, 0.1];
+  const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+
+  let drag = null;
+  canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; });
+  window.addEventListener('pointerup', () => { drag = null; });
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    group.rotation.y += (e.clientX - drag.x) * 0.008;
+    group.rotation.x = Math.max(-0.8, Math.min(0.8, group.rotation.x + (e.clientY - drag.y) * 0.005));
+    drag = { x: e.clientX, y: e.clientY };
+  });
+
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const tmp = new Float32Array(3);
+  let t = 0;
+  function frame() {
+    t += 0.016;
+    p += (target - p) * 0.02;
+    const X = +K.value;
+
+    const newMode = p > 0.5 ? 'H' : 'L';
+    if (newMode !== lastMode) {
+      lastMode = newMode;
+      $('badge').textContent = newMode === 'H' ? 'Mode H : confinement amélioré' : 'Mode L : turbulence forte';
+      $('badge').classList.toggle('H', newMode === 'H');
+      if (newMode === 'H') {
+        $('flash').classList.add('on');
+        setTimeout(() => $('flash').classList.remove('on'), 120);
+      }
+    }
+
+    // Plasma : turbulence exagérée, écoulement cisaillé au bord en mode H
+    const turb = (0.3 * (1 - p) + 0.04 * p) * X;
+    for (let i = 0; i < NP; i++) {
+      const s = i * 4;
+      const rho0 = seed[s + 2], th0 = seed[s + 1], ph = seed[s + 3];
+      const edge = smooth(0.7, 1, rho0);
+      seed[s] += 0.004 + 0.03 * p * edge * X;
+      const toroidal = seed[s];
+      const j = turb * Math.sin(t * 2.1 + ph) * Math.cos(t * 1.3 + ph * 0.7);
+      const rho = Math.min(1.15, Math.max(0.02, rho0 + j * 0.5));
+      const th = th0 + j * 2.2;
+      pt(rho, th, toroidal, pos, i * 3);
+
+      const hot = 1 - rho0;
+      const shade = 0.75 + 0.25 * Math.sin(t * 4 + ph);
+      const cool = p * edge;
+      col[i * 3]     = (edgeC[0] + (coreC[0] - edgeC[0]) * hot) * shade;
+      col[i * 3 + 1] = (edgeC[1] + (coreC[1] - edgeC[1]) * hot) * shade * (1 - cool * 0.4);
+      col[i * 3 + 2] = (edgeC[2] + (coreC[2] - edgeC[2]) * hot) * shade + cool * 0.5;
+    }
+    geo.attributes.position.needsUpdate = true;
+    geo.attributes.color.needsUpdate = true;
+
+    // Points de sens : avancent le long de l'hélice de la configuration active
+    const q = cfg === 'fav' ? 3 : -3;
+    for (let d = 0; d < ND; d++) {
+      dph[d] += 0.012 * X;
+      const L = d % 6;
+      const th = q * dph[d] + (L * Math.PI * 2) / 6;
+      pt(1.12, th, dph[d], dpos, d * 3);
+    }
+    dgeo.attributes.position.needsUpdate = true;
+
+    group.rotation.y += 0.002;
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  frame();
+
+  // ---------- PWA : manifest généré en mémoire ----------
+  try {
+    const manifest = {
+      name: 'Lia explique : le mode H de la fusion', short_name: 'Lia Fusion',
+      display: 'standalone', background_color: '#0b0f1a', theme_color: '#0b0f1a', start_url: '.'
+    };
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
+    document.head.appendChild(link);
+  } catch (e) { /* PWA facultative */ }
+})();
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script></body>
+</html>

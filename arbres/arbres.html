@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#f4efe3"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4efe3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Lia · Arbres</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font:14px system-ui,sans-serif;background:#f4efe3;color:#222;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+#c{flex:1;min-height:0;width:100%;display:block}
+#ui{padding:8px 10px;background:#fffaf0ee;max-height:48vh;overflow:auto;display:grid;gap:6px}
+.s{display:grid;grid-template-columns:110px 1fr 40px;align-items:center;gap:6px}
+.s b{font-weight:500;text-align:right;opacity:.7}
+.r{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+button,select{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid #0002;background:#fff;color:#222}
+button:active{transform:scale(.97)}
+label.ck{display:flex;align-items:center;gap:6px}
+.q{font-style:italic;opacity:.65;text-align:center;font-size:12px;margin-top:2px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui"></div>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const D=devicePixelRatio||1;
+let W=0,H=0,segs=[],leaves=[],maxD=0;
+let curP=1,growing=false,growStart=0;
+const t0=performance.now();
+
+const THEMES={
+  automne:{bg:'#f4efe3',trunk:'#5a3e2b',leaves:['#d9822b','#c44f1e','#e8b53a'],sky:['#8ec5e8','#f8e6c4'],far:'#c9a27a',near:'#8a7a3f',sun:'#ffd27a'},
+  printemps:{bg:'#eaf6e8',trunk:'#6b4e35',leaves:['#8fd17b','#f6a5c0','#ffd1e3'],sky:['#bfe3f5','#eaf6e8'],far:'#b9dfa8',near:'#6fae5c',sun:'#fff3b0'},
+  nuit:{bg:'#0d1b2a',trunk:'#8a8fa3',leaves:['#2a9d8f','#264653','#e9c46a'],sky:['#0b1530','#1b2d4a'],far:'#1f3b4d',near:'#122630',sun:'#e8ecf5',moon:true},
+  bonsai:{bg:'#f7f3ea',trunk:'#3d2b1f',leaves:['#2f6b3a','#4c8c4a'],sky:['#f2ead8','#f7f3ea'],far:'#c8d3bb',near:'#9bb38a',sun:'#f5d68a'}
+};
+const SL=[
+  ['prob','Branchement',0,1,.05],
+  ['spread','Écart (°)',5,90,1],
+  ['depth','Itérations',3,12,1],
+  ['radius','Rayon tronc',3,30,1],
+  ['len','Longueur',.5,.9,.01],
+  ['wind','Vent (force)',0,10,1]
+];
+const P={prob:.5,spread:35,depth:8,radius:14,len:.75,wind:4,leaf:'round',theme:'automne',seed:42,scene:true};
+const PRE={
+  'Chêne':{prob:.6,spread:45,depth:8,radius:16,len:.72,leaf:'round',theme:'automne'},
+  'Peuplier':{prob:.2,spread:12,depth:10,radius:8,len:.8,leaf:'oval',theme:'printemps'},
+  'Sapin':{prob:.9,spread:60,depth:11,radius:9,len:.74,leaf:'needle',theme:'bonsai'},
+  'Cerisier':{prob:.55,spread:50,depth:7,radius:10,len:.72,leaf:'round',theme:'printemps'},
+  'Bouleau':{prob:.4,spread:30,depth:9,radius:8,len:.78,leaf:'oval',theme:'printemps'}
+};
+
+function rng(s){return()=>(s=(s*16807)%2147483647)/2147483647}
+const wrap=(x,m)=>((x%m)+m)%m;
+
+/* Décor fixe : étoiles, oiseaux, nuages */
+const R2=rng(99);
+const STARS=Array.from({length:70},()=>({x:R2(),y:R2()*.6,p:R2()*6}));
+const BIRDS=Array.from({length:7},()=>({x:R2(),y:.08+R2()*.3,v:8+R2()*12,f:3+R2()*3,ph:R2()*6,s:.6+R2()*.6}));
+const CLOUDS=Array.from({length:4},()=>({x:R2(),y:.06+R2()*.25,s:.6+R2()*.6}));
+
+/* Arbre : chaque segment garde son angle d'origine, sa longueur, son parent
+   et un coefficient de flexibilité lié au rayon (fines branches = plus souples) */
+function build(){
+  segs=[];leaves=[];maxD=0;
+  const R=rng(P.seed),L=H*.2,sp=P.spread*Math.PI/180;
+  const st=[{x:W/2,y:H*.93,a:-Math.PI/2,l:L,d:0,r:P.radius*D,pi:-1}];
+  while(st.length){
+    const b=st.pop();
+    const x2=b.x+Math.cos(b.a)*b.l,y2=b.y+Math.sin(b.a)*b.l;
+    const idx=segs.length;
+    segs.push({x1:b.x,y1:b.y,x2,y2,r1:b.r,r2:Math.max(.5,b.r*.7),d:b.d,a:b.a,L:b.l,pi:b.pi,flex:1/(1+(b.r/D)*.25)});
+    maxD=Math.max(maxD,b.d);
+    if(b.d+1>=P.depth||b.l<4){leaves.push({s:idx,c:R()});continue;}
+    const nl=b.l*P.len,nr=b.r*.7;
+    if(R()<P.prob){
+      const k=sp*(.6+.8*R());
+      st.push({x:x2,y:y2,a:b.a-k,l:nl*(.9+.2*R()),d:b.d+1,r:nr,pi:idx});
+      st.push({x:x2,y:y2,a:b.a+k,l:nl*(.9+.2*R()),d:b.d+1,r:nr,pi:idx});
+    }else{
+      st.push({x:x2,y:y2,a:b.a+(R()-.5)*sp*.4,l:nl,d:b.d+1,r:nr,pi:idx});
+    }
+  }
+}
+
+function hill(col,base,amp,k,ph){
+  g.fillStyle=col;g.beginPath();g.moveTo(0,H);
+  for(let x=0;x<=W+8;x+=8){
+    const u=x/W;
+    const y=H*base-H*amp*(Math.sin(u*Math.PI*k+ph)*.7+Math.sin(u*Math.PI*k*2.7+ph*2)*.3);
+    g.lineTo(x,y);
+  }
+  g.lineTo(W,H);g.closePath();g.fill();
+}
+
+function sky(th,t){
+  const wn=P.wind/10;
+  const gr=g.createLinearGradient(0,0,0,H*.9);
+  gr.addColorStop(0,th.sky[0]);gr.addColorStop(1,th.sky[1]);
+  g.fillStyle=gr;g.fillRect(0,0,W,H);
+
+  if(th.moon){
+    for(const s of STARS){
+      g.fillStyle=`rgba(255,255,255,${.4+.4*Math.sin(t*2+s.p)})`;
+      g.fillRect(s.x*W,s.y*H,2*D,2*D);
+    }
+  }
+
+  const sx=W*.8,sy=H*.16,sr=H*.045;
+  const sg=g.createRadialGradient(sx,sy,sr*.5,sx,sy,sr*3.5);
+  sg.addColorStop(0,th.sun+'cc');sg.addColorStop(1,th.sun+'00');
+  g.fillStyle=sg;g.beginPath();g.arc(sx,sy,sr*3.5,0,Math.PI*2);g.fill();
+  g.fillStyle=th.sun;g.beginPath();g.arc(sx,sy,sr,0,Math.PI*2);g.fill();
+
+  g.fillStyle=th.moon?'rgba(200,210,230,.22)':'rgba(255,255,255,.85)';
+  for(const c of CLOUDS){
+    const s=c.s*D*H*.03,m=s*6;
+    const cx=wrap(c.x*(W+2*m)-t*14*D*(.3+wn*1.5),W+2*m)-m;
+    const cy=c.y*H;
+    g.beginPath();
+    g.arc(cx-s*1.8,cy,s*.9,0,Math.PI*2);
+    g.arc(cx-s*.4,cy-s*.5,s*1.2,0,Math.PI*2);
+    g.arc(cx+s*1.1,cy-s*.2,s*1.0,0,Math.PI*2);
+    g.arc(cx+s*2.6,cy+s*.1,s*.7,0,Math.PI*2);
+    g.rect(cx-s*1.8,cy,s*4.4,s*.9);
+    g.fill();
+  }
+
+  hill(th.far,.78,.04,2,1);
+  hill(th.near,.88,.025,3,.5);
+
+  g.strokeStyle=th.moon?'#cfd8e8':'#333';
+  g.lineWidth=2*D;g.lineCap='round';
+  for(const b of BIRDS){
+    const x=wrap(b.x*W+t*b.v*D*(.6+wn*2),W+120)-60;
+    const y=b.y*H+Math.sin(t*.7+b.ph)*6*D;
+    const flap=Math.sin(t*b.f+b.ph);
+    const w=9*D*b.s,tip=-flap*w*.7;
+    g.beginPath();
+    g.moveTo(x-w,y+tip);g.lineTo(x,y);g.lineTo(x+w,y+tip);
+    g.stroke();
+  }
+}
+
+function tree(p,th,t){
+  const wn=P.wind/10,n=segs.length;
+  const bx=new Float32Array(n),by=new Float32Array(n),tx=new Float32Array(n),ty=new Float32Array(n);
+  /* Chaque branche part de la pointe déplacée de son parent et s'incline
+     selon sa flexibilité : tronc presque raide, brindilles qui dansent */
+  for(let i=0;i<n;i++){
+    const s=segs[i];
+    const th_=wn*(.25*s.flex*Math.sin(t*(1.3+2*wn)-s.d*.5)+.1*s.flex*Math.sin(t*3.1-s.d));
+    bx[i]=s.pi<0?s.x1:tx[s.pi];
+    by[i]=s.pi<0?s.y1:ty[s.pi];
+    const A=s.a+th_;
+    tx[i]=bx[i]+Math.cos(A)*s.L;
+    ty[i]=by[i]+Math.sin(A)*s.L;
+  }
+
+  g.fillStyle=th.trunk;
+  const T=p*(maxD+1.6);
+  for(let i=0;i<n;i++){
+    const s=segs[i];
+    const k=Math.min(1,Math.max(0,T-s.d));
+    if(k<=0)continue;
+    const x1=bx[i],y1=by[i];
+    const x2=x1+(tx[i]-x1)*k,y2=y1+(ty[i]-y1)*k;
+    const dx=x2-x1,dy=y2-y1,l=Math.hypot(dx,dy)||1,nx=-dy/l,ny=dx/l;
+    const sc=.3+.7*k,r1=s.r1*sc,r2=s.r2*sc;
+    g.beginPath();
+    g.moveTo(x1+nx*r1,y1+ny*r1);
+    g.lineTo(x2+nx*r2,y2+ny*r2);
+    g.lineTo(x2-nx*r2,y2-ny*r2);
+    g.lineTo(x1-nx*r1,y1-ny*r1);
+    g.closePath();g.fill();
+  }
+
+  const la=Math.min(1,Math.max(0,(p-.7)/.3));
+  if(la>0&&P.leaf!=='none'){
+    const pal=th.leaves;
+    g.globalAlpha=la*.9;
+    for(const f of leaves){
+      g.fillStyle=pal[Math.floor(f.c*pal.length)];
+      const s=(P.leaf==='oval'?4:6)*D*(.6+f.c*.6);
+      const lx=tx[f.s]+Math.sin(t*(2+4*wn)+f.c*20)*wn*s*2;
+      const ly=ty[f.s];
+      g.beginPath();
+      if(P.leaf==='needle'){
+        g.moveTo(lx,ly-s*1.8);g.lineTo(lx-s,ly+s*.6);g.lineTo(lx+s,ly+s*.6);
+      }else{
+        g.ellipse(lx,ly,P.leaf==='oval'?s*.55:s,s,0,0,Math.PI*2);
+      }
+      g.fill();
+    }
+    g.globalAlpha=1;
+  }
+}
+
+function paint(p,t){
+  const th=THEMES[P.theme];
+  document.body.style.background=th.bg;
+  if(P.scene)sky(th,t);
+  else{g.fillStyle=th.bg;g.fillRect(0,0,W,H);}
+  tree(p,th,t);
+}
+
+function frame(now){
+  const t=(now-t0)/1000;
+  if(growing){
+    const q=Math.min(1,(now-growStart)/4000);
+    curP=1-Math.pow(1-q,3);
+    if(q>=1)growing=false;
+  }
+  paint(curP,t);
+  requestAnimationFrame(frame);
+}
+
+function draw(p){curP=p;growing=false}
+function grow(){curP=0;growStart=performance.now();growing=true}
+
+function resize(){
+  W=cv.width=Math.round(cv.clientWidth*D);
+  H=cv.height=Math.round(cv.clientHeight*D);
+  build();draw(1);
+}
+
+/* ---------- Interface ---------- */
+const ui=document.getElementById('ui');
+const mk=h=>{const d=document.createElement('div');d.innerHTML=h;return d.firstElementChild};
+const inputs={};
+
+const presetRow=mk('<div class="r"></div>');
+for(const n in PRE){
+  const b=mk(`<button>${n}</button>`);
+  b.onclick=()=>{Object.assign(P,PRE[n]);sync();build();draw(1)};
+  presetRow.append(b);
+}
+ui.append(presetRow);
+
+SL.forEach(([k,lab,mn,mx,st])=>{
+  const row=mk(`<div class="s"><span>${lab}</span><input type="range" min="${mn}" max="${mx}" step="${st}"><b></b></div>`);
+  const inp=row.querySelector('input'),out=row.querySelector('b');
+  inputs[k]={inp,out};
+  inp.oninput=()=>{P[k]=+inp.value;out.textContent=inp.value;if(k!=='wind'){build();draw(1)}};
+  ui.append(row);
+});
+
+const optRow=mk(`<div class="r">
+  <select id="th">${Object.keys(THEMES).map(t=>`<option value="${t}">${t}</option>`).join('')}</select>
+  <select id="lf">
+    <option value="round">Feuilles rondes</option>
+    <option value="oval">Feuilles ovales</option>
+    <option value="needle">Aiguilles</option>
+    <option value="none">Sans feuillage</option>
+  </select>
+  <label class="ck"><input type="checkbox" id="sc"> Paysage</label></div>`);
+const thSel=optRow.querySelector('#th'),lfSel=optRow.querySelector('#lf'),scCk=optRow.querySelector('#sc');
+thSel.onchange=()=>{P.theme=thSel.value};
+lfSel.onchange=()=>{P.leaf=lfSel.value};
+scCk.onchange=()=>{P.scene=scCk.checked};
+ui.append(optRow);
+
+const actRow=mk('<div class="r"><button>Pousser</button><button>Nouvelle graine</button></div>');
+actRow.children[0].onclick=()=>grow();
+actRow.children[1].onclick=()=>{P.seed=1+Math.floor(Math.random()*1e6);build();draw(1)};
+ui.append(actRow);
+
+ui.append(mk('<div class="q">Lia : « Tu peux planter un arbre, mais ne compte pas sur lui pour te faire de l\'ombre. »</div>'));
+
+function sync(){
+  for(const k in inputs){inputs[k].inp.value=P[k];inputs[k].out.textContent=P[k]}
+  thSel.value=P.theme;lfSel.value=P.leaf;scCk.checked=P.scene;
+}
+
+window.addEventListener('resize',resize);
+sync();
+resize();
+grow();
+requestAnimationFrame(frame);
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script></body>
+</html>

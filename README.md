@@ -1,6 +1,6 @@
 # Secret Numbers
 
-Vingt-trois mini-jeux HTML standalone, déployés sur **GitHub Pages à chaque push sur `main`**.
+Mini-jeux et expériences HTML standalone, déployés sur **GitHub Pages à chaque push sur `main`**.
 
 | Jeu | Chemin |
 | --- | --- |
@@ -12,6 +12,14 @@ Vingt-trois mini-jeux HTML standalone, déployés sur **GitHub Pages à chaque p
 | La particule relativiste (simulation) | `/particulerelativiste/` |
 | Fil & Clou (dessin au fil) | `/filetclou/` |
 | Tisseuse mathématique (dessin au fil) | `/tisseusemathematique/` |
+
+| Fabrique à particules (science) | `/fabriquedeparticules/` |
+| Arbres (création) | `/arbres/` |
+| Raytracing par Lia (science) | `/raytracing/` |
+| Protéines / ubiquitine (biologie) | `/proteins/` |
+| Les gardiens de l’ADN (biologie) | `/gardiensadn/` |
+| Mode H de la fusion (tokamak) | `/transition-L-H-tokamak/` |
+| Pérovskite (énergie) | `/perovskite/` |
 
 ## URLs
 
@@ -25,6 +33,14 @@ Après le premier déploiement :
 - `https://favreau.github.io/SecretNumbers/particulerelativiste/`
 - `https://favreau.github.io/SecretNumbers/filetclou/`
 - `https://favreau.github.io/SecretNumbers/tisseusemathematique/`
+
+- `https://favreau.github.io/SecretNumbers/fabriquedeparticules/`
+- `https://favreau.github.io/SecretNumbers/arbres/`
+- `https://favreau.github.io/SecretNumbers/raytracing/`
+- `https://favreau.github.io/SecretNumbers/proteins/`
+- `https://favreau.github.io/SecretNumbers/gardiensadn/`
+- `https://favreau.github.io/SecretNumbers/transition-L-H-tokamak/`
+- `https://favreau.github.io/SecretNumbers/perovskite/`
 
 ## Déploiement
 

@@ -1,0 +1,10 @@
+{
+  "name": "Une cellule solaire qui refuse de vieillir",
+  "short_name": "Pérovskite",
+  "start_url": "./perovskite-pwa.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f1417",
+  "theme_color": "#0f1417",
+  "lang": "fr"
+}

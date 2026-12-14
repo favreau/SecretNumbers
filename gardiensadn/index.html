@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:search" content="Application web progressive 3D interactive expliquant comment les protéines à doigt de zinc SCAN maintiennent inactifs des éléments transposables de l'ADN, d'après un article de l'EPFL. Parcours en six étapes avec une double hélice animée.">
+<title>Les gardiens de l'ADN</title>
+<meta name="theme-color" content="#0b0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gardiens ADN">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link id="mf" rel="manifest">
+<style>
+  :root { --bg:#0b0f1a; --fg:#e8eefc; --mute:#8fa0c4; --acc:#ff8a3d; --lia:#ffb86b; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  header { position:fixed; top:0; left:0; right:0; padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 8px;
+    font-size:13px; color:var(--mute); pointer-events:none; }
+  header b { color:var(--fg); font-size:15px; letter-spacing:.2px; }
+  .tag { position:fixed; left:0; top:0; font-size:12px; white-space:nowrap; padding:4px 8px;
+    border-radius:8px; background:rgba(11,15,26,.75); border:1px solid #3a4a72; color:var(--fg);
+    pointer-events:none; opacity:0; transition:opacity .3s; will-change:transform; }
+  .tag.on { opacity:1; }
+  .tag-te { border-color:#ff4fa3; color:#ffb3d9; }
+  .tag-g  { border-color:#8a6bff; color:#d8ccff; }
+  .tag-a  { border-color:#f2b84b; color:#ffe2a6; }
+  .panel { position:fixed; left:0; right:0; bottom:0; max-height:44%; overflow:auto;
+    padding:16px 18px calc(env(safe-area-inset-bottom,0px) + 16px);
+    background:rgba(11,15,26,.88); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    border-top:1px solid #1f2a44; border-radius:18px 18px 0 0; box-sizing:border-box; }
+  h1 { font-size:18px; margin:0 0 8px; }
+  p  { font-size:15px; line-height:1.5; margin:0 0 10px; }
+  .lia { font-style:italic; color:var(--lia); font-size:14px; margin:0 0 12px; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .dots { display:flex; gap:6px; }
+  .dots span { width:8px; height:8px; border-radius:50%; background:#2a3756; transition:background .3s; }
+  .dots span.on { background:var(--acc); }
+  button { background:#1a2440; color:var(--fg); border:1px solid #2c3a60; border-radius:12px;
+    padding:10px 16px; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.35; cursor:default; }
+  .hint { font-size:12px; color:var(--mute); margin-top:10px; }
+  .src { font-size:11px; color:#5d6c8f; margin-top:8px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="tag tag-te" id="tag-te">Élément transposable (mobile)</div>
+<div class="tag tag-g" id="tag-g">Gardien SZFP</div>
+<div class="tag tag-a" id="tag-a">Protéine d'activation</div>
+<header>
+  <b>Les gardiens de l'ADN</b><br>
+  Glisse pour tourner la scène
+</header>
+
+<section class="panel" id="panel" aria-live="polite">
+  <h1 id="t"></h1>
+  <p id="p"></p>
+  <p class="lia" id="l"></p>
+  <div class="row">
+    <button id="prev">Précédent</button>
+    <div class="dots" id="dots"></div>
+    <button id="next">Suivant</button>
+  </div>
+  <div class="hint">Astuce : les flèches du clavier fonctionnent aussi. Non, ce n'est pas plus compliqué.</div>
+  <div class="src">Source : EPFL, laboratoire de Didier Trono, <i>Nature Genetics</i>, 17 novembre 2026.</div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ---------- Contenu ---------- */
+const S = [
+  { t:"1. Un génome bien rangé ?",
+    p:"Une grande partie de notre ADN est constituée d'éléments transposables : des fragments mobiles, dont certains proviennent d'anciens virus. Beaucoup ne bougent plus, mais leurs séquences peuvent encore influencer les gènes voisins.",
+    l:"Lia : Oui, ça ressemble à un rangement. Ne touche à rien.", hl:0, g:0, o:0 },
+  { t:"2. Les éléments mobiles",
+    p:"Ces fragments peuvent devenir de précieux « commutateurs » génétiques. Mais s'ils s'emballent, ils perturbent la régulation, voire détruisent la cellule. Il faut donc les surveiller.",
+    l:"Lia : Ces blocs roses, ce sont les intrus. Des virus fossilisés dans ton ADN. Tu voulais une famille, tu as eu des cousins.", hl:1, g:0, o:0 },
+  { t:"3. Le gardien SZFP",
+    p:"Les protéines à doigt de zinc SCAN (SZFP) se fixent sur ces séquences et les maintiennent inactives. Elles ne passent pas par les marques chimiques habituelles : elles bloquent simplement l'accès aux protéines qui ouvrent l'ADN.",
+    l:"Lia : Le gardien fait son travail. Contrairement à certains, lui.", hl:1, g:1, o:0 },
+  { t:"4. Le gardien retiré",
+    p:"Quand on retire la SZFP, l'ADN alentour devient accessible en quelques heures, et les protéines d'activation s'y engouffrent. Ce n'est pas un silence total : c'est un verrou local.",
+    l:"Lia : Et voilà, on débranche le gardien. Surprise : la cellule adore les courants d'air.", hl:1, g:0, o:1 },
+  { t:"5. Le gardien revient",
+    p:"Dès que la protéine revient, l'ADN se referme. Le mécanisme est local : un seul commutateur contrôlé, sans éteindre tout le quartier.",
+    l:"Lia : Le génome respire à nouveau. Toi aussi, je suppose.", hl:1, g:1, o:0 },
+  { t:"6. Une histoire d'évolution",
+    p:"Des traces de SZFP apparaissent dans 68 génomes de vertébrés, et une partie de la famille dérive d'un rétrovirus ancien. Chez les mammifères, les lézards ou les serpents, le principe reste le même, mais les cibles changent. C'est ainsi que le génome adopte de nouveaux interrupteurs sans perdre ses anciens programmes.",
+    l:"Lia : Des millions d'années d'évolution, et tu as encore besoin d'un schéma. Courage.", hl:1, g:1, o:0 }
+];
+
+/* ---------- État ---------- */
+let cur = 0;
+const st = { hl:0, g:0, o:0 };
+const tg = { hl:0, g:0, o:0 };
+
+/* ---------- Renderer & scène ---------- */
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0f1a);
+scene.fog = new THREE.Fog(0x0b0f1a, 24, 52);
+
+const cam = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+cam.position.set(0, 0, 22);
+
+scene.add(new THREE.HemisphereLight(0xbfd6ff, 0x1a0f25, 0.8));
+const key = new THREE.DirectionalLight(0xffffff, 1.0);
+key.position.set(5, 8, 10);
+scene.add(key);
+const rim = new THREE.PointLight(0x7a5cff, 1.2, 40);
+rim.position.set(-8, -4, -6);
+scene.add(rim);
+
+const glowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.3, 'rgba(255,255,255,0.35)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+
+const root = new THREE.Group();
+root.rotation.x = 0.15;
+scene.add(root);
+
+/* Géométrie : le centre de la zone (C) est au milieu de l'hélice */
+const N = 44, ZS = 13, ZE = 31, C = 22, SP = 0.34, R = 1.0;   // 1 unité = 1 nm, 10,5 paires par tour
+const yOf = i => (i - C) * SP;
+const aOf = i => i * (2 * Math.PI / 10.5);
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const wOf = i => sm(ZS - 2, ZS, i) * (1 - sm(ZE, ZE + 2, i));
+
+/* ---------- Matériaux ---------- */
+const matBackbone = new THREE.MeshStandardMaterial({ color:0x9fc4ff, roughness:0.35, metalness:0.15 });
+const matZone = new THREE.MeshStandardMaterial({ color:0xff4fa3, emissive:0x5a0a30, emissiveIntensity:0.6, roughness:0.4, transparent:true, opacity:1 });
+const matTile = new THREE.MeshStandardMaterial({ color:0xff4fa3, emissive:0x8a0f56, emissiveIntensity:0.8, roughness:0.35 });
+const cAT = new THREE.Color(0xffc857), cGC = new THREE.Color(0x6fe3ff), cZone = new THREE.Color(0xff4fa3);
+const pairColor = i => ((i * 37) % 5) < 2 ? cAT : cGC;
+
+/* ---------- Brins ---------- */
+const P = { A: [], B: [] };
+for (let i = 0; i < N; i++) { P.A.push(new THREE.Vector3()); P.B.push(new THREE.Vector3()); }
+let tubes = { A:null, B:null, zA:null, zB:null };
+function swapTube(old, pts, mat, radius) {
+  if (old) { old.geometry.dispose(); root.remove(old); }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, pts.length * 2, radius, 8, false), mat);
+  root.add(m);
+  return m;
+}
+
+/* ---------- Paires de bases ---------- */
+const rungs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.05, 1, 8, 1),
+  new THREE.MeshStandardMaterial({ roughness:0.4 }), N);
+const nucs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 12, 9),
+  new THREE.MeshStandardMaterial({ roughness:0.3 }), N * 2);
+root.add(rungs, nucs);
+const rungCol = new Float32Array(N * 3);
+for (let i = 0; i < N; i++) { rungs.setColorAt(i, cAT); }
+for (let i = 0; i < N * 2; i++) { nucs.setColorAt(i, cAT); }
+
+/* ---------- Blocs « éléments transposables » ---------- */
+const TILES = 6;
+const tiles = [];
+const tileGeo = new THREE.BoxGeometry(1.0, 0.4, 0.3);
+for (let k = 0; k < TILES; k++) {
+  const m = new THREE.Mesh(tileGeo, matTile);
+  m.scale.setScalar(0.0001);
+  root.add(m);
+  tiles.push({ m, idx: ZS + 2 + Math.round(k * (ZE - ZS - 4) / (TILES - 1)), side: k % 2 });
+}
+const anchorTE = new THREE.Object3D();
+root.add(anchorTE);
+
+/* ---------- Protéines (formes organiques) ---------- */
+function blobGeo(r, seed, amp) {
+  const g = new THREE.IcosahedronGeometry(r, 2);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const n = 1 + amp * (Math.sin(v.x * 3.1 + seed) * Math.cos(v.y * 2.7 - seed) + 0.5 * Math.sin(v.z * 2.3 + seed * 0.5));
+    v.multiplyScalar(n);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const matSZFP = new THREE.MeshStandardMaterial({ color:0x8a6bff, emissive:0x2a146e, emissiveIntensity:0.5, roughness:0.45 });
+const matAct = new THREE.MeshStandardMaterial({ color:0xf2b84b, emissive:0x5a3500, emissiveIntensity:0.4, roughness:0.5 });
+const matZn = new THREE.MeshStandardMaterial({ color:0xd9dde6, metalness:0.9, roughness:0.25 });
+
+/* Gardien : cœur + lobes + doigts à zinc */
+const guard = new THREE.Group();
+root.add(guard);
+const guardBody = new THREE.Group();
+guard.add(guardBody);
+const coreA = new THREE.Mesh(blobGeo(0.42, 1.2, 0.18), matSZFP);
+const coreB = new THREE.Mesh(blobGeo(0.28, 2.4, 0.2), matSZFP);
+const coreC = new THREE.Mesh(blobGeo(0.24, 0.7, 0.2), matSZFP);
+coreB.position.set(0.32, 0.12, 0.1);
+coreC.position.set(-0.28, -0.1, 0.22);
+guardBody.add(coreA, coreB, coreC);
+const fingers = [];
+const ringGeo = new THREE.TorusGeometry(0.2, 0.045, 8, 20);
+const znGeo = new THREE.SphereGeometry(0.06, 10, 8);
+for (let j = 0; j < 5; j++) {
+  const ring = new THREE.Mesh(ringGeo, matSZFP);
+  ring.add(new THREE.Mesh(znGeo, matZn));
+  guard.add(ring); fingers.push(ring);
+}
+const guardHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+  map:glowTex, color:0x9f7bff, blending:THREE.AdditiveBlending, transparent:true, depthWrite:false, opacity:0.4 }));
+guardHalo.scale.setScalar(2.4);
+guard.add(guardHalo);
+
+/* Protéines d'activation */
+const acts = [];
+for (let k = 0; k < 14; k++) {
+  const g = new THREE.Group();
+  const s = 1.0 + 0.2 * Math.sin(k);
+  const b1 = new THREE.Mesh(blobGeo(0.2 * s, k + 0.3, 0.22), matAct);
+  const b2 = new THREE.Mesh(blobGeo(0.15, k + 1.1, 0.2), matAct);
+  const b3 = new THREE.Mesh(blobGeo(0.12, k + 2.2, 0.2), matAct);
+  b2.position.set(0.22, 0.1, 0);
+  b3.position.set(-0.18, -0.12, 0.08);
+  g.add(b1, b2, b3);
+  root.add(g);
+  acts.push({ g, a:(k / 14) * Math.PI * 2 + 0.3, y:yOf(ZS + ((k * 3) % (ZE - ZS))), k });
+}
+const anchorAct = acts[0].g;
+
+/* Étincelles (zone ouverte) et poussière */
+const SPARK = 160;
+const sparkPos = new Float32Array(SPARK * 3);
+const sparkSeed = Array.from({ length:SPARK }, () => ({ a:Math.random() * 6.28, y:yOf(ZS + Math.random() * (ZE - ZS)), s:0.5 + Math.random() }));
+const sparkGeo = new THREE.BufferGeometry();
+sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+const sparkMat = new THREE.PointsMaterial({ map:glowTex, size:0.25, color:0xffd166, transparent:true, opacity:0,
+  depthWrite:false, blending:THREE.AdditiveBlending });
+root.add(new THREE.Points(sparkGeo, sparkMat));
+
+const DUST = 200;
+const dustPos = new Float32Array(DUST * 3);
+for (let i = 0; i < DUST; i++) {
+  dustPos[i*3] = (Math.random() - 0.5) * 26;
+  dustPos[i*3+1] = (Math.random() - 0.5) * 18;
+  dustPos[i*3+2] = (Math.random() - 0.5) * 16;
+}
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+scene.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({ map:glowTex, size:0.12, color:0x8fa0c4,
+  transparent:true, opacity:0.35, depthWrite:false, blending:THREE.AdditiveBlending })));
+
+/* ---------- Reconstruction de l'ADN (seulement quand l'état change) ---------- */
+const last = { hl:-1, g:-1, o:-1 };
+const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), mid = new THREE.Vector3();
+const q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), sc = new THREE.Vector3();
+const m4 = new THREE.Matrix4(), zeroQ = new THREE.Quaternion(), tc = new THREE.Color();
+
+function rebuildDNA() {
+  last.hl = st.hl; last.g = st.g; last.o = st.o;
+  const rAt = i => R + wOf(i) * st.hl * (st.o * 0.35 - st.g * 0.2);
+
+  for (let i = 0; i < N; i++) {
+    const r = rAt(i), a = aOf(i), y = yOf(i);
+    const ca = Math.cos(a), sa = Math.sin(a);
+    P.A[i].set(ca * r, y, sa * r);
+    P.B[i].set(-ca * r, y, -sa * r);
+
+    const w = wOf(i) * st.hl;
+    tc.copy(pairColor(i)).lerp(cZone, w * 0.85);
+    rungCol[i*3] = tc.r; rungCol[i*3+1] = tc.g; rungCol[i*3+2] = tc.b;
+
+    dir.subVectors(P.B[i], P.A[i]);
+    const len = dir.length();
+    mid.addVectors(P.A[i], P.B[i]).multiplyScalar(0.5);
+    q.setFromUnitVectors(up, dir.normalize());
+    sc.set(1, len, 1);
+    m4.compose(mid, q, sc);
+    rungs.setMatrixAt(i, m4);
+
+    m4.compose(P.A[i], zeroQ, one); nucs.setMatrixAt(i * 2, m4);
+    m4.compose(P.B[i], zeroQ, one); nucs.setMatrixAt(i * 2 + 1, m4);
+  }
+  rungs.instanceMatrix.needsUpdate = true;
+  nucs.instanceMatrix.needsUpdate = true;
+
+  tubes.A = swapTube(tubes.A, P.A, matBackbone, 0.1);
+  tubes.B = swapTube(tubes.B, P.B, matBackbone, 0.1);
+
+  if (st.hl > 0.02) {
+    matZone.opacity = st.hl;
+    tubes.zA = swapTube(tubes.zA, P.A.slice(ZS, ZE + 1), matZone, 0.14);
+    tubes.zB = swapTube(tubes.zB, P.B.slice(ZS, ZE + 1), matZone, 0.14);
+  } else {
+    if (tubes.zA) { tubes.zA.geometry.dispose(); root.remove(tubes.zA); tubes.zA = null; }
+    if (tubes.zB) { tubes.zB.geometry.dispose(); root.remove(tubes.zB); tubes.zB = null; }
+  }
+
+  // Blocs placés à la surface des brins de la zone, orientés selon la tangente
+  for (const t of tiles) {
+    const i = t.idx, a = aOf(i), r = rAt(i) + 0.45;
+    const sgn = t.side ? 1 : -1;
+    const x = Math.cos(a) * r * sgn, z = Math.sin(a) * r * sgn;
+    t.m.userData.base = new THREE.Vector3(x, yOf(i), z);
+    t.m.userData.rot = (t.side ? -a : -a + Math.PI) - Math.PI / 2;
+  }
+
+  // Ancre du label transposon : au-dessus du centre de la zone
+  const ra = R + 1.8;
+  anchorTE.position.set(Math.cos(aOf(C)) * ra, yOf(C), Math.sin(aOf(C)) * ra);
+}
+
+/* ---------- Taille, centrage et interaction ---------- */
+const panel = document.getElementById('panel');
+function setOffset() {
+  // Décale la vue vers le haut pour que la zone reste visible au-dessus du panneau
+  const w = window.innerWidth, h = window.innerHeight;
+  cam.setViewOffset(w, h, 0, panel.offsetHeight * 0.45, w, h);
+}
+function fit() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  cam.aspect = w / h;
+  cam.position.z = w < h ? 30 : 22;
+  cam.updateProjectionMatrix();
+  setOffset();
+}
+window.addEventListener('resize', fit);
+fit();
+
+let dragging = false, lastX = 0, rotY = 0, autoVel = 0.0018;
+canvas.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; autoVel = 0; });
+window.addEventListener('pointerup', () => { dragging = false; autoVel = 0.0018; });
+window.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  rotY += (e.clientX - lastX) * 0.01;
+  lastX = e.clientX;
+});
+
+/* ---------- Étiquettes ---------- */
+const tagTE = document.getElementById('tag-te'), tagG = document.getElementById('tag-g'), tagA = document.getElementById('tag-a');
+const v = new THREE.Vector3();
+function place(el, obj, vis) {
+  obj.getWorldPosition(v).project(cam);
+  const x = (v.x + 1) / 2 * window.innerWidth;
+  const y = (1 - v.y) / 2 * window.innerHeight;
+  el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -170%)`;
+  el.classList.toggle('on', vis && v.z < 1);
+}
+
+/* ---------- Boucle d'animation ---------- */
+function frame(t) {
+  for (const k of ['hl', 'g', 'o']) st[k] += (tg[k] - st[k]) * 0.05;
+
+  rotY += autoVel;
+  root.rotation.y = rotY;
+  root.scale.setScalar(1 + 0.008 * Math.sin(t * 0.0013));  // respiration
+
+  const changed = Math.abs(last.hl - st.hl) > 0.002 || Math.abs(last.g - st.g) > 0.002 || Math.abs(last.o - st.o) > 0.002;
+  if (changed) rebuildDNA();
+
+  // Couleurs des barreaux qui ondulent (sans reconstruire la géométrie)
+  const rc = rungs.instanceColor.array, nc = nucs.instanceColor.array;
+  for (let i = 0; i < N; i++) {
+    const sh = 0.88 + 0.12 * Math.sin(t * 0.003 - i * 0.15);
+    for (let c = 0; c < 3; c++) rc[i*3+c] = rungCol[i*3+c] * sh;
+    for (const j of [i*2, i*2+1]) {
+      for (let c = 0; c < 3; c++) nc[j*3+c] = Math.min(1, rungCol[i*3+c] * sh * 1.25);
+    }
+  }
+  rungs.instanceColor.needsUpdate = true;
+  nucs.instanceColor.needsUpdate = true;
+
+  // Éléments transposables : ils tremblent et « sautent » légèrement
+  for (const tl of tiles) {
+    const s = sm(0.2, 0.7, st.hl);
+    tl.m.scale.setScalar(Math.max(0.0001, s));
+    const b = tl.m.userData.base;
+    if (b) {
+      const jump = Math.sin(t * 0.002 + tl.idx) * 0.1 * st.hl;
+      tl.m.position.set(b.x * (1 + jump * 0.5), b.y + jump, b.z * (1 + jump * 0.5));
+      tl.m.rotation.set(0, tl.m.userData.rot, 0);
+    }
+  }
+
+  // Gardien : s'éloigne quand on le retire, doigts en orbite, cœur qui pulse
+  const ga = aOf(C + 3), gy = yOf(C + 3);
+  const gr = (R + 7) + ((R + 2.4) - (R + 7)) * st.g;
+  guard.position.set(Math.cos(ga) * gr, gy + Math.sin(t * 0.0015) * 0.12, Math.sin(ga) * gr);
+  guard.scale.setScalar((0.5 + 0.5 * st.g) * 2.0);
+  guardBody.rotation.y = t * 0.0005;
+  matSZFP.emissiveIntensity = 0.4 + 0.25 * Math.sin(t * 0.004) + 0.4 * st.g;
+  fingers.forEach((f, j) => {
+    const an = t * 0.0015 + j * (Math.PI * 2 / 5);
+    f.position.set(Math.cos(an) * 0.6, Math.sin(an * 2) * 0.2, Math.sin(an) * 0.6);
+    f.rotation.set(an, an * 0.5, 0);
+  });
+  guardHalo.material.opacity = 0.2 + 0.2 * st.g + 0.05 * Math.sin(t * 0.003);
+
+  // Protéines d'activation : arrivent quand l'ADN s'ouvre, mouvement brownien
+  for (const p of acts) {
+    const rr = (R + 5) + ((R + 1.2) - (R + 5)) * st.o;
+    const jit = Math.sin(t * 0.0027 + p.k * 1.7) * 0.12 * st.o;
+    p.g.position.set(
+      Math.cos(p.a) * (rr + jit),
+      p.y + Math.sin(t * 0.001 + p.k) * 0.2,
+      Math.sin(p.a) * (rr - jit));
+    p.g.rotation.set(t * 0.0008 + p.k, t * 0.0006, 0);
+    p.g.scale.setScalar(Math.max(0.0001, sm(0, 0.6, st.o)) * 1.8);
+    p.a += 0.0003 * st.o;
+  }
+
+  // Étincelles autour de la zone ouverte
+  if (st.o > 0.01) {
+    for (let i = 0; i < SPARK; i++) {
+      const s = sparkSeed[i];
+      const an = s.a + t * 0.0005 * s.s;
+      const rad = R + 0.8 + Math.sin(t * 0.002 * s.s + i) * 0.25;
+      sparkPos[i*3] = Math.cos(an) * rad;
+      sparkPos[i*3+1] = s.y + Math.sin(t * 0.0015 + i) * 0.3;
+      sparkPos[i*3+2] = Math.sin(an) * rad;
+    }
+    sparkGeo.attributes.position.needsUpdate = true;
+  }
+  sparkMat.opacity = 0.9 * st.o;
+
+  // Poussière lente
+  const dp = dustGeo.attributes.position.array;
+  for (let i = 0; i < DUST; i++) {
+    dp[i*3] += 0.002;
+    dp[i*3+1] += Math.sin(t * 0.0005 + i) * 0.0015;
+    if (dp[i*3] > 13) dp[i*3] = -13;
+  }
+  dustGeo.attributes.position.needsUpdate = true;
+
+  // Caméra qui oscille doucement
+  cam.position.x = Math.sin(t * 0.0003) * 1.5;
+  cam.position.y = Math.sin(t * 0.0005) * 0.5;
+  cam.lookAt(0, 0, 0);
+
+  renderer.render(scene, cam);
+
+  // Étiquettes
+  place(tagTE, anchorTE, st.hl > 0.5);
+  place(tagG, guard, st.g > 0.5);
+  place(tagA, anchorAct, st.o > 0.5);
+
+  requestAnimationFrame(frame);
+}
+rebuildDNA();
+requestAnimationFrame(frame);
+
+/* ---------- Interface ---------- */
+const dotsEl = document.getElementById('dots');
+S.forEach(() => dotsEl.appendChild(document.createElement('span')));
+
+function show() {
+  const s = S[cur];
+  tg.hl = s.hl; tg.g = s.g; tg.o = s.o;
+  document.getElementById('t').textContent = s.t;
+  document.getElementById('p').textContent = s.p;
+  document.getElementById('l').textContent = s.l;
+  [...dotsEl.children].forEach((d, i) => d.classList.toggle('on', i === cur));
+  document.getElementById('prev').disabled = cur === 0;
+  document.getElementById('next').disabled = cur === S.length - 1;
+  setOffset();
+}
+function go(d) {
+  cur = Math.min(S.length - 1, Math.max(0, cur + d));
+  show();
+}
+document.getElementById('prev').onclick = () => go(-1);
+document.getElementById('next').onclick = () => go(1);
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') go(1);
+  if (e.key === 'ArrowLeft') go(-1);
+});
+show();
+
+/* ---------- PWA : manifeste installable ---------- */
+const manifest = {
+  name: "Les gardiens de l'ADN",
+  short_name: "Gardiens ADN",
+  display: "standalone",
+  background_color: "#0b0f1a",
+  theme_color: "#0b0f1a"
+};
+document.getElementById('mf').href = URL.createObjectURL(
+  new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' })
+);
+</script>
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script></body>
+</html>

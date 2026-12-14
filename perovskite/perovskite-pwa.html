@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Une cellule solaire qui refuse de vieillir</title>
+<meta name="claude:search" content="Application pédagogique interactive et animée en 3D expliquant une cellule solaire en pérovskite conçue pour durer, mise au point à l'EPFL. Parcours en cinq étapes avec réseau cristallin animé, curseur de vieillissement et schéma de cellule tandem. Explication de l'article EPFL sur le photovoltaïque pérovskite.">
+<meta name="theme-color" content="#0f1417">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pérovskite">
+<link rel="manifest" id="manifest" href="">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=IBM+Plex+Sans:wght@400;500&display=swap">
+<style>
+:root{--bg:#0f1417;--panel:#17212a;--ink:#e8eef2;--muted:#9fb0bb;--amber:#f2b84b;--cyan:#6cc5d8;--coral:#ff7a66;--line:#2a3a46}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans",system-ui,sans-serif}
+body{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.wrap{max-width:720px;margin:0 auto;padding:16px}
+header h1{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.7rem;line-height:1.2;margin:8px 0 4px}
+header p{color:var(--muted);margin:0;font-size:.9rem}
+canvas{width:100%;height:320px;display:block;border-radius:14px;background:radial-gradient(circle at 50% 40%,#1b2a34,#0f1417);touch-action:none;cursor:grab;margin-top:14px}
+canvas:active{cursor:grabbing}
+.controls{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:12px 0 0}
+.controls label{font-size:.9rem;color:var(--muted);min-width:100%}
+input[type=range]{flex:1;accent-color:var(--amber)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:14px}
+.card h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:1.35rem;margin:0 0 8px}
+.card p{margin:0 0 10px}
+.lia{border-left:3px solid var(--coral);padding-left:12px;margin:14px 0 0;color:var(--ink)}
+.lia b{color:var(--coral);font-weight:500}
+.bars{margin:12px 0 4px}
+.bars p{margin:10px 0 4px;font-size:.92rem;color:var(--muted)}
+.bar{height:10px;background:#0c1216;border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--amber),#ffd98a);border-radius:6px}
+.layers{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px;font-size:.92rem}
+.layers li{display:flex;align-items:center;gap:10px;color:var(--muted)}
+.layers span{width:14px;height:14px;border-radius:4px;flex:none}
+nav{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:16px 0 24px}
+button{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:999px;padding:10px 18px;cursor:pointer;min-height:44px}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button.primary{background:var(--amber);color:#1a1409;border-color:var(--amber);font-weight:500}
+#dots{display:flex;gap:8px}
+#dots button{width:12px;height:12px;min-height:12px;padding:0;border-radius:50%;border:none;background:var(--line)}
+#dots button[aria-current=step]{background:var(--amber)}
+[hidden]{display:none!important}
+.zoom{display:flex;gap:8px;margin-top:12px;align-items:center}
+.zoom button{padding:6px 14px;min-height:36px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Une cellule solaire qui refuse de vieillir</h1>
+    <p>D’après l’article de l’EPFL du 11 décembre 2026, PV-lab, Neuchâtel.</p>
+  </header>
+
+  <canvas id="scene" role="img" aria-label="Animation 3D d’un réseau cristallin de pérovskite"></canvas>
+
+  <div class="zoom" role="group" aria-label="Zoom"><button id="zoomOut" type="button" aria-label="Dézoomer">−</button><button id="zoomIn" type="button" aria-label="Zoomer">+</button><button id="zoomReset" type="button">Recentrer</button><span style="color:var(--muted);font-size:.85rem">Pincer ou molette pour zoomer</span></div>
+  <div class="controls" id="controls">
+    <label for="time">Temps d’usage simulé : <span id="timeLabel">0 mois</span> (illustratif, pas une mesure)</label>
+    <input id="time" type="range" min="0" max="100" value="0" aria-label="Temps d’usage simulé">
+  </div>
+
+  <section class="card" id="chapter" aria-live="polite"></section>
+
+  <nav>
+    <button id="prev" type="button">Précédent</button>
+    <div id="dots" role="tablist" aria-label="Étapes"></div>
+    <button id="next" type="button" class="primary">Suivant</button>
+  </nav>
+</div>
+
+<script>
+// ---------- Contenu ----------
+const chapters = [
+  {
+    title: 'Le décor',
+    mode: 'regular',
+    text: 'Les pérovskites sont des semi-conducteurs cristallins en couche mince, très étudiés pour la production d’électricité solaire de nouvelle génération. Leur défi : convertir la lumière efficacement, tout en restant stables dans le temps.',
+    lia: 'Oui, « pérovskite » ressemble à un minéral de Tintin. Concentre-toi quand même, il y a une suite.'
+  },
+  {
+    title: 'Le problème',
+    mode: 'mix',
+    text: 'Pour stabiliser le FAPbI₃, on ajoute des ions positifs stabilisateurs. Problème : ils ne se répartissent jamais parfaitement. De minuscules irrégularités s’accumulent dans le réseau cristallin, et c’est là que la dégradation commence. Fais glisser le curseur pour voir le vieillissement.',
+    lia: 'C’est un peu comme sucrer un café sans remuer. Tôt ou tard, tu tombes sur un grumeau.'
+  },
+  {
+    title: 'La solution',
+    mode: 'pure',
+    text: 'L’équipe du PV-lab utilise une forme pure de FAPbI₃ et ajoute de l’octafluoronaphtalène (OCFP). Cette molécule volumineuse ralentit la cristallisation et la rend plus régulière, sans entrer dans le réseau. Résultat : des rendements supérieurs à 25 %. Publié dans la revue Science, brevet déposé.',
+    lia: 'Ils ont trouvé comment ne pas saler la soupe. Applaudis, c’est gratuit.'
+  },
+  {
+    title: 'Les preuves',
+    mode: 'pure',
+    text: 'Trois séries d’essais, trois résultats qui font sourire les ingénieurs :',
+    extra: `<div class="bars">
+      <p>Cellule de 0,1 cm², sans encapsulation, 85 °C, plus de 3 mois : 97 % du rendement conservé</p>
+      <div class="bar"><i style="width:97%"></i></div>
+      <p>Minimodule de 4 cm², encapsulé, 75 °C, plus de 2 mois : perte inférieure à 4 %</p>
+      <div class="bar"><i style="width:96%"></i></div>
+      <p>Trois cellules sur un toit à Berlin, 8 mois : 98 % de la puissance prévue</p>
+      <div class="bar"><i style="width:98%"></i></div>
+    </div>`,
+    lia: 'Trois tests, trois chiffres flatteurs. Pour une fois, la science n’a pas besoin de ton scepticisme.'
+  },
+  {
+    title: 'Demain',
+    mode: 'stack',
+    text: 'La suite : empiler la pérovskite sur du silicium, pour former une cellule tandem capable de dépasser 30 % de rendement. Les auteurs travaillent aussi sur des dispositifs évolutifs, prêts pour l’industrie.',
+    extra: `<ul class="layers">
+      <li><span style="background:#cfe8f0"></span>Verre protecteur</li>
+      <li><span style="background:var(--amber)"></span>Couche de pérovskite, très fine</li>
+      <li><span style="background:#56656f"></span>Silicium</li>
+    </ul>`,
+    lia: 'Empiler deux technologies pour faire mieux. Même toi, tu as dû le remarquer dans les lasagnes.'
+  }
+];
+
+// ---------- Scène 3D (canvas, projection maison) ----------
+const cv = document.getElementById('scene');
+const ctx = cv.getContext('2d');
+let W = 0, H = 0, dpr = 1;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const N = 4;
+const pts = [], rnd = [], edges = [], cation = [];
+const idx = (i, j, k) => (i * N + j) * N + k;
+for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
+  pts.push([i - 1.5, j - 1.5, k - 1.5]);
+  rnd.push([Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1]);
+  cation.push(Math.random() < 0.35);
+}
+for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (let k = 0; k < N; k++) {
+  if (i < N - 1) edges.push([idx(i, j, k), idx(i + 1, j, k)]);
+  if (j < N - 1) edges.push([idx(i, j, k), idx(i, j + 1, k)]);
+  if (k < N - 1) edges.push([idx(i, j, k), idx(i, j, k + 1)]);
+}
+// Centres des cellules où se logent les grosses molécules (OCFP)
+const cells = [];
+for (let i = 0; i < N - 1; i++) for (let j = 0; j < N - 1; j++) for (let k = 0; k < N - 1; k++) {
+  if ((i + j + k) % 2 === 0) cells.push([i - 1, j - 1, k - 1]);
+}
+
+let mode = 'regular', t = 0, autoSweep = false, nowTs = 0;
+const phases = pts.map(() => Math.random() * Math.PI * 2);
+const sparks = Array.from({ length: 60 }, () => ({ e: Math.floor(Math.random() * edges.length), p: Math.random(), v: 0.5 + Math.random(), hist: [] }));
+let ry = 0.5, rx = -0.35, dragging = false, lastX = 0, lastY = 0, zoom = 1;
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function proj(x, y, z) {
+  let c = Math.cos(ry), s = Math.sin(ry);
+  const x1 = x * c + z * s, z1 = -x * s + z * c;
+  c = Math.cos(rx); s = Math.sin(rx);
+  const y1 = y * c - z1 * s, z2 = y * s + z1 * c;
+  const u = Math.min(W, H) * 0.12 * zoom;
+  const p = 4 / (4 + z2);
+  return { x: W / 2 + x1 * u * p, y: H / 2 + y1 * u * p, z: z2, p };
+}
+
+function drawLattice() {
+  const amp = mode === 'mix' ? 0.05 + 0.45 * t : mode === 'pure' ? 0.02 + 0.05 * t : 0;
+  const P = pts.map((p, n) => {
+    const d = rnd[n];
+    return proj(p[0] + d[0] * amp, p[1] + d[1] * amp, p[2] + d[2] * amp);
+  });
+
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(108,197,216,0.35)';
+  ctx.beginPath();
+  for (const [a, b] of edges) { ctx.moveTo(P[a].x, P[a].y); ctx.lineTo(P[b].x, P[b].y); }
+  ctx.stroke();
+
+  if (mode === 'pure') {
+    for (const c of cells) {
+      const q = proj(c[0], c[1], c[2]);
+      ctx.beginPath();
+      ctx.arc(q.x, q.y, 9 * q.p, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(242,184,75,0.28)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(242,184,75,0.7)';
+      ctx.stroke();
+    }
+  }
+
+  const order = P.map((_, n) => n).sort((a, b) => P[b].z - P[a].z);
+  for (const n of order) {
+    const q = P[n];
+    const hot = mode === 'mix' && cation[n];
+    const r = 4.5 * q.p * (1 + 0.18 * Math.sin(nowTs / 450 + phases[n]));
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, r * 2.6, 0, Math.PI * 2);
+    ctx.fillStyle = hot ? 'rgba(255,122,102,0.14)' : 'rgba(108,197,216,0.12)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = hot ? '#ff7a66' : '#6cc5d8';
+    ctx.fill();
+  }
+  // électrons qui circulent : saccadés quand le réseau se dégrade
+  const speedBase = mode === 'mix' ? 0.006 * (1 - 0.75 * t) : 0.009;
+  for (const s of sparks) {
+    const k = mode === 'mix' ? Math.max(0, 1 + t * (Math.random() * 2 - 1) * 1.5) : 1;
+    s.p += speedBase * s.v * k;
+    if (s.p > 1) { s.p = 0; s.e = Math.floor(Math.random() * edges.length); s.hist = []; }
+    const [a, b] = edges[s.e];
+    const x = P[a].x + (P[b].x - P[a].x) * s.p;
+    const y = P[a].y + (P[b].y - P[a].y) * s.p;
+    s.hist.push({ x, y });
+    if (s.hist.length > 16) s.hist.shift();
+    // traînée : elle s'allonge et s'éclaire quand l'électron peine à avancer
+    const col = mode === 'pure' ? '242,184,75' : '255,217,138';
+    const strength = mode === 'mix' ? 0.3 + 0.6 * t : 0.45;
+    for (let i = 1; i < s.hist.length; i++) {
+      const f = i / s.hist.length;
+      ctx.beginPath();
+      ctx.moveTo(s.hist[i - 1].x, s.hist[i - 1].y);
+      ctx.lineTo(s.hist[i].x, s.hist[i].y);
+      ctx.strokeStyle = `rgba(${col},${(f * strength).toFixed(3)})`;
+      ctx.lineWidth = 0.6 + 1.6 * f;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, 1.9, 0, Math.PI * 2);
+    ctx.fillStyle = mode === 'pure' ? '#f2b84b' : '#ffd98a';
+    ctx.fill();
+  }
+}
+
+function drawStack() {
+  const layers = [
+    { y0: -0.95, y1: -0.85, top: '#dff1f7', side: '#9cc6d4' },
+    { y0: -0.85, y1: -0.8, top: '#f2b84b', side: '#b98524' },
+    { y0: -0.8, y1: -0.2, top: '#6b7b86', side: '#3f4c55' }
+  ];
+  const w = 1.4;
+  const bob = Math.sin(nowTs / 900) * 0.04;
+  for (const L of layers) {
+    const corners = (y) => [[-w, y, -w], [w, y, -w], [w, y, w], [-w, y, w]].map(c => proj(...c));
+    const top = corners(L.y0 + bob), bot = corners(L.y1 + bob);
+    // face avant
+    ctx.beginPath();
+    ctx.moveTo(top[2].x, top[2].y); ctx.lineTo(top[3].x, top[3].y);
+    ctx.lineTo(bot[3].x, bot[3].y); ctx.lineTo(bot[2].x, bot[2].y); ctx.closePath();
+    ctx.fillStyle = L.side; ctx.fill();
+    // face de dessus
+    ctx.beginPath();
+    top.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y));
+    ctx.closePath();
+    ctx.fillStyle = L.top; ctx.globalAlpha = 0.95; ctx.fill(); ctx.globalAlpha = 1;
+  }
+}
+
+function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+
+let startTs = null;
+function frame(ts) {
+  if (startTs === null) startTs = ts;
+  nowTs = ts;
+  ctx.clearRect(0, 0, W, H);
+  if (!dragging && !reduceMotion) ry += 0.005;
+  if (autoSweep && !reduceMotion) {
+    t = 0.5 + 0.5 * Math.sin((ts - startTs) / 1600 - Math.PI / 2);
+    timeInput.value = Math.round(t * 100);
+    updateTimeLabel();
+  }
+  if (mode === 'stack') drawStack(); else drawLattice();
+  requestAnimationFrame(frame);
+}
+
+// Interaction : glisser pour tourner, pincer ou molette pour zoomer
+const ZMIN = 0.6, ZMAX = 3;
+const pointers = new Map();
+let pinchDist = 0;
+const pinchGap = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+cv.addEventListener('pointerdown', e => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  cv.setPointerCapture(e.pointerId);
+  if (pointers.size === 1) { dragging = true; lastX = e.clientX; lastY = e.clientY; }
+  if (pointers.size === 2) { dragging = false; pinchDist = pinchGap(); }
+});
+cv.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    const d = pinchGap();
+    if (pinchDist > 0) zoom = Math.max(ZMIN, Math.min(ZMAX, zoom * d / pinchDist));
+    pinchDist = d;
+    return;
+  }
+  if (!dragging) return;
+  ry += (e.clientX - lastX) * 0.01;
+  rx = Math.max(-1.2, Math.min(1.2, rx + (e.clientY - lastY) * 0.01));
+  lastX = e.clientX; lastY = e.clientY;
+});
+const endPointer = e => {
+  pointers.delete(e.pointerId);
+  dragging = pointers.size === 1;
+  if (dragging) { const p = [...pointers.values()][0]; lastX = p.x; lastY = p.y; }
+};
+cv.addEventListener('pointerup', endPointer);
+cv.addEventListener('pointercancel', endPointer);
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoom = Math.max(ZMIN, Math.min(ZMAX, zoom * (e.deltaY < 0 ? 1.1 : 0.9)));
+}, { passive: false });
+
+// Boutons de zoom
+document.getElementById('zoomIn').addEventListener('click', () => zoom = Math.min(ZMAX, zoom * 1.25));
+document.getElementById('zoomOut').addEventListener('click', () => zoom = Math.max(ZMIN, zoom * 0.8));
+document.getElementById('zoomReset').addEventListener('click', () => zoom = 1);
+
+// ---------- Curseur de temps ----------
+const timeInput = document.getElementById('time');
+const timeLabel = document.getElementById('timeLabel');
+function updateTimeLabel() {
+  t = clamp01(Number(timeInput.value) / 100);
+  timeLabel.textContent = Math.round(t * 8) + ' mois';
+}
+timeInput.addEventListener('input', () => { autoSweep = false; updateTimeLabel(); });
+updateTimeLabel();
+
+// ---------- Parcours ----------
+let current = 0;
+const chapterEl = document.getElementById('chapter');
+const dotsEl = document.getElementById('dots');
+const prevBtn = document.getElementById('prev');
+const nextBtn = document.getElementById('next');
+
+chapters.forEach((c, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.setAttribute('aria-label', 'Étape ' + (i + 1) + ' : ' + c.title);
+  b.addEventListener('click', () => show(i));
+  dotsEl.appendChild(b);
+});
+
+function show(i) {
+  current = Math.max(0, Math.min(chapters.length - 1, i));
+  const c = chapters[current];
+  mode = c.mode;
+  autoSweep = c.mode === 'mix';
+  const sliderOn = c.mode === 'mix' || current === 2;
+  document.getElementById('controls').hidden = !sliderOn;
+  if (c.mode === 'mix') { timeInput.value = 0; updateTimeLabel(); }
+  if (!sliderOn) t = 0;
+  chapterEl.innerHTML =
+    '<h2>' + c.title + '</h2>' +
+    '<p>' + c.text + '</p>' +
+    (c.extra || '') +
+    '<p class="lia"><b>Lia</b> ' + c.lia + '</p>';
+  [...dotsEl.children].forEach((d, k) => d.setAttribute('aria-current', k === current ? 'step' : 'false'));
+  prevBtn.disabled = current === 0;
+  nextBtn.textContent = current === chapters.length - 1 ? 'Recommencer' : 'Suivant';
+  chapterEl.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+}
+
+prevBtn.addEventListener('click', () => show(current - 1));
+nextBtn.addEventListener('click', () => show(current === chapters.length - 1 ? 0 : current + 1));
+window.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') show(current + 1);
+  if (e.key === 'ArrowLeft') show(current - 1);
+});
+
+// ---------- Manifest PWA ----------
+const manifest = {
+  name: 'Une cellule solaire qui refuse de vieillir',
+  short_name: 'Pérovskite',
+  start_url: '.',
+  display: 'standalone',
+  background_color: '#0f1417',
+  theme_color: '#0f1417',
+  lang: 'fr',
+  icons: [{
+    src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='20' fill='%230f1417'/%3E%3Ccircle cx='48' cy='48' r='22' fill='%23f2b84b'/%3E%3C/svg%3E",
+    sizes: 'any',
+    type: 'image/svg+xml'
+  }]
+};
+document.getElementById('manifest').href =
+  URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
+
+// Service worker : fonctionne une fois la page hébergée (avec un fichier sw.js à côté)
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+show(0);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

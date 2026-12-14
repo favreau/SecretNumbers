@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050b1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Lia · Fabrique à particules</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#050b1a;--card:#0b1630;--line:#16264a;--txt:#e6f0ff;--acc:#60a5fa;--ok:#67e8f9;--ko:#f87171}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Inter',system-ui,-apple-system,sans-serif;background:radial-gradient(circle at 50% -10%,#0f1d3d,#050b1a 60%) fixed;color:var(--txt);
+  display:flex;flex-direction:column;padding:12px;padding-top:calc(12px + env(safe-area-inset-top,0px));
+  padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));font-size:14px}
+h1{font-size:1.05rem;margin:0;font-weight:700;letter-spacing:.03em}
+.sub{opacity:.6;font-size:.78rem;margin:2px 0 8px;font-style:italic}
+#cv,#feyn,#msg,#charge,.bar{flex-shrink:0}
+#cv{width:100%;height:58vh;min-height:300px;display:block;touch-action:none;border-radius:14px;
+  background:#030614;border:1px solid rgba(96,165,250,.25);box-shadow:0 0 22px rgba(96,165,250,.14)}
+#charge{font-size:.8rem;margin-top:8px;opacity:.85;min-height:1.2em}
+#msg{margin-top:6px;padding:9px;border-radius:10px;background:var(--card);border-left:3px solid var(--acc);min-height:44px;line-height:1.4;font-size:.85rem}
+.ok{color:var(--ok)} .ko{color:var(--ko)}
+.bar{display:flex;gap:6px;margin-top:8px}
+button{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:10px;
+  padding:10px;font-size:.85rem;flex:1;cursor:pointer}
+.hint{font-size:.72rem;opacity:.5;margin-top:6px}
+#stage{position:relative}
+#feyn{display:none;position:absolute;inset:0;background:rgba(5,11,26,.5);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);border:1px solid var(--line);
+  border-radius:14px;padding:12px;overflow:auto;z-index:2}
+#feyn.on{display:block}
+#feyn svg{display:block;margin:18px auto 0;width:auto;height:auto;max-width:100%;max-height:62%}
+#feyn .hist{font-size:.72rem;line-height:1.4;margin:6px 4px 0;text-align:center;opacity:.7;color:var(--txt)}
+#feyn .edu{font-size:.8rem;line-height:1.4;margin:8px 4px 0;text-align:center;color:var(--txt)}
+#feyn .x{position:absolute;top:8px;right:8px;width:auto;margin:0;padding:4px 10px;font-size:.9rem;z-index:3}
+[hidden]{display:none!important}
+button{transition:transform .12s,filter .2s}
+button:hover{filter:brightness(1.15)}
+button:active{transform:scale(.97)}
+#hud{font-size:.78rem;opacity:.75;margin-top:6px}
+#quiz{margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+#quiz .q{font-weight:600;margin-bottom:8px;font-size:.92rem}
+#quiz .opts{display:grid;gap:6px}
+#quiz button{width:100%;margin:0;text-align:left;padding:9px 10px}
+#quiz button.good{background:var(--ok);color:#001;border-color:var(--ok)}
+#quiz button.bad{background:var(--ko);color:#001;border-color:var(--ko)}
+button:disabled{opacity:.4;cursor:default}
+#qpanel{display:none;position:absolute;inset:0;background:rgba(5,11,26,.5);backdrop-filter:blur(2px);
+  -webkit-backdrop-filter:blur(2px);border:1px solid var(--line);border-radius:14px;padding:16px;overflow:auto;
+  z-index:2;flex-direction:column;justify-content:center;gap:8px}
+#qpanel.on{display:flex}
+#qpanel .q{font-weight:600;font-size:.95rem;text-align:center;margin-bottom:6px}
+#qpanel .opts{display:grid;gap:8px}
+#qpanel button{width:100%;margin:0;text-align:center;padding:11px}
+#qpanel button.good{background:var(--ok);color:#001;border-color:var(--ok)}
+#qpanel button.bad{background:var(--ko);color:#001;border-color:var(--ko)}
+#qpanel .info{font-size:.8rem;opacity:.75;text-align:center;margin-top:6px}
+</style>
+<meta name="apple-mobile-web-app-capable" content="yes">
+</head>
+<body>
+<h1>Fabrique à particules</h1>
+<div class="sub">Lia : « Essaie, pour voir. Je parie que tu vas casser quelque chose. »</div>
+
+<div id="stage"><canvas id="cv"></canvas><div id="feyn"></div><div id="qpanel"></div></div>
+
+<div id="charge"></div>
+<div id="hud"></div>
+
+<div id="msg">Lia attend. Sans conviction.</div>
+<div class="bar">
+  <button id="feynBtn" hidden>Diagramme</button>
+  <button id="sound">Son : oui</button>
+  <button id="clear">Vider</button>
+  <button id="reset">Réinitialiser</button>
+</div>
+<div class="hint">Glisse les particules dans le chaudron. Rouge = charge positive, bleu = négative, vert pâle = neutre. Les ternes sont immobiles : rien à faire avec ce qui est déjà dedans. Touche une particule du chaudron pour la reprendre.</div>
+
+<script>
+const ELEM = {
+  u:     { name: 'Quark up',           short: 'u',   cat: 'Quarks',      q: 2/3 },
+  d:     { name: 'Quark down',         short: 'd',   cat: 'Quarks',      q: -1/3 },
+  s:     { name: 'Quark étrange',      short: 's',   cat: 'Quarks',      q: -1/3 },
+  c:     { name: 'Quark charm',        short: 'c',   cat: 'Quarks',      q: 2/3 },
+  b:     { name: 'Quark bottom',       short: 'b',   cat: 'Quarks',      q: -1/3 },
+  t:     { name: 'Quark top',          short: 't',   cat: 'Quarks',      q: 2/3 },
+  au:    { name: 'Antiquark up',       short: 'ū',   cat: 'Antiquarks',  q: -2/3 },
+  ad:    { name: 'Antiquark down',     short: 'd̄',   cat: 'Antiquarks',  q: 1/3 },
+  as:    { name: 'Antiquark étrange',  short: 's̄',   cat: 'Antiquarks',  q: 1/3 },
+  ac:    { name: 'Antiquark charm',    short: 'c̄',   cat: 'Antiquarks',  q: -2/3 },
+  ab:    { name: 'Antiquark bottom',   short: 'b̄',   cat: 'Antiquarks',  q: 1/3 },
+  at:    { name: 'Antiquark top',      short: 't̄',   cat: 'Antiquarks',  q: -2/3 },
+  e:     { name: 'Électron',           short: 'e⁻',  cat: 'Leptons',     q: -1 },
+  mu:    { name: 'Muon',               short: 'μ⁻',  cat: 'Leptons',     q: -1 },
+  tau:   { name: 'Tau',                short: 'τ⁻',  cat: 'Leptons',     q: -1 },
+  ve:    { name: 'Neutrino électron.', short: 'νe',  cat: 'Leptons',     q: 0 },
+  vmu:   { name: 'Neutrino muonique',  short: 'νμ',  cat: 'Leptons',     q: 0 },
+  vtau:  { name: 'Neutrino tauique',   short: 'ντ',  cat: 'Leptons',     q: 0 },
+  ae:    { name: 'Positron',           short: 'e⁺',  cat: 'Antileptons', q: 1 },
+  amu:   { name: 'Antimuon',           short: 'μ⁺',  cat: 'Antileptons', q: 1 },
+  atau:  { name: 'Antitau',            short: 'τ⁺',  cat: 'Antileptons', q: 1 },
+  ave:   { name: 'Antineutrino él.',   short: 'ν̄e',  cat: 'Antileptons', q: 0 },
+  avmu:  { name: 'Antineutrino μ',     short: 'ν̄μ',  cat: 'Antileptons', q: 0 },
+  avtau: { name: 'Antineutrino τ',     short: 'ν̄τ',  cat: 'Antileptons', q: 0 },
+  gamma: { name: 'Photon',             short: 'γ',   cat: 'Bosons',      q: 0 },
+  g:     { name: 'Gluon',              short: 'g',   cat: 'Bosons',      q: 0 },
+  Wp:    { name: 'Boson W⁺',           short: 'W⁺',  cat: 'Bosons',      q: 1 },
+  Wm:    { name: 'Boson W⁻',           short: 'W⁻',  cat: 'Bosons',      q: -1 },
+  Z:     { name: 'Boson Z',            short: 'Z',   cat: 'Bosons',      q: 0 },
+  H:     { name: 'Boson de Higgs',     short: 'H⁰',  cat: 'Bosons',      q: 0 }
+};
+
+const COMP = {
+  proton:          { name: 'Proton',               short: 'p',    q: 1 },
+  neutron:         { name: 'Neutron',              short: 'n',    q: 0 },
+  lambda:          { name: 'Lambda Λ⁰',            short: 'Λ⁰',   q: 0 },
+  sigma_p:         { name: 'Sigma Σ⁺',             short: 'Σ⁺',   q: 1 },
+  sigma_m:         { name: 'Sigma Σ⁻',             short: 'Σ⁻',   q: -1 },
+  xi0:             { name: 'Xi Ξ⁰',                short: 'Ξ⁰',   q: 0 },
+  xi_m:            { name: 'Xi Ξ⁻',                short: 'Ξ⁻',   q: -1 },
+  omega:           { name: 'Oméga Ω⁻',             short: 'Ω⁻',   q: -1 },
+  lambda_c:        { name: 'Lambda charmé Λc⁺',    short: 'Λc⁺',  q: 1 },
+  aproton:         { name: 'Antiproton',           short: 'p̄',    q: -1 },
+  aneutron:        { name: 'Antineutron',          short: 'n̄',    q: 0 },
+  alambda:         { name: 'Antilambda Λ̄⁰',        short: 'Λ̄⁰',   q: 0 },
+  hydrogen:        { name: 'Atome d’hydrogène',    short: 'H',    q: 0 },
+  muonic_hydrogen: { name: 'Hydrogène muonique',   short: 'Hμ',   q: 0 },
+  deuterium:       { name: 'Noyau de deutérium',   short: 'D',    q: 1 },
+  helium4:         { name: 'Noyau d’hélium-4',     short: 'He⁴',  q: 2 },
+  antihydrogen:    { name: 'Antihydrogène',        short: 'H̄',    q: 0 },
+  antideuteron:    { name: 'Antideutéron',         short: 'D̄',    q: -1 },
+  positronium:     { name: 'Positronium',          short: 'Ps',   q: 0 },
+  pi_p:            { name: 'Pion π⁺',              short: 'π⁺',   q: 1 },
+  pi_m:            { name: 'Pion π⁻',              short: 'π⁻',   q: -1 },
+  lambda_b:        { name: 'Lambda beauté Λb⁰',     short: 'Λb⁰',  q: 0 },
+  sigma_b_p:       { name: 'Sigma beauté Σb⁺',      short: 'Σb⁺',  q: 1 },
+  xi_c_p:          { name: 'Xi charmé Ξc⁺',         short: 'Ξc⁺',  q: 1 },
+  antilambda_b:    { name: 'Antilambda beauté',     short: 'Λ̄b⁰',  q: 0 },
+  B0:              { name: 'Méson B⁰',              short: 'B⁰',   q: 0 },
+  Bp:              { name: 'Méson B⁺',              short: 'B⁺',   q: 1 },
+  D0:              { name: 'Méson D⁰',              short: 'D⁰',   q: 0 },
+  Dp:              { name: 'Méson D⁺',              short: 'D⁺',   q: 1 },
+  Kp:              { name: 'Kaon K⁺',               short: 'K⁺',   q: 1 },
+  K0:              { name: 'Kaon K⁰',               short: 'K⁰',   q: 0 },
+  jpsi:            { name: 'Charmonium J/ψ',        short: 'J/ψ',  q: 0 },
+  upsilon:         { name: 'Bottomonium Υ',         short: 'Υ',    q: 0 },
+  toponium:        { name: 'Toponium',              short: 'tt̄',   q: 0 },
+  muonium:         { name: 'Dimuonium (μ⁺μ⁻)', short: 'μ⁺μ⁻', q: 0 },
+  tauonium:        { name: 'Ditauonium (τ⁺τ⁻)', short: 'τ⁺τ⁻', q: 0 },
+  pi0:             { name: 'Pion π⁰',               short: 'π⁰',   q: 0 },
+  glueball:        { name: 'Glueball',              short: 'G',    q: 0 },
+  higgs_bb:        { name: 'Higgs → bb̄',            short: 'Hbb̄',  q: 0 },
+  zee:             { name: 'Boson Z → e⁺e⁻',        short: 'Z→ee', q: 0 }
+};
+
+// Textes éducatifs affichés sous le diagramme
+const EDU = {
+  e: 'Électron : lepton chargé négativement, stable, responsable de l’électricité et de la chimie.',
+  ae: 'Positon e⁺ : antiparticule de l’électron, même masse, charge positive.',
+  mu: 'Muon : lepton chargé négativement, environ 200 fois plus lourd que l’électron ; instable (2,2 µs).',
+  amu: 'Antimuon μ⁺ : antiparticule du muon.',
+  tau: 'Tau : lepton chargé négativement, le plus lourd de sa famille ; il se désintègre en quelques 10⁻¹³ s.',
+  atau: 'Antitau τ⁺ : antiparticule du tau.',
+  ve: 'Neutrino électronique : neutre, de masse très faible, il interagit à peine avec la matière.',
+  vmu: 'Neutrino muonique : associé au muon, neutre et de masse très faible.',
+  vtau: 'Neutrino tauique : associé au tau, neutre et de masse très faible.',
+  ave: 'Antineutrino électronique : antiparticule du neutrino électronique.',
+  avmu: 'Antineutrino muonique : antiparticule du neutrino muonique.',
+  avtau: 'Antineutrino tauique : antiparticule du neutrino tauique.',
+  proton: 'Proton : trois quarks (uud) liés par les gluons. Il porte la charge +1 des noyaux.',
+  neutron: 'Neutron : trois quarks (udd), neutre. Avec les protons, il forme les noyaux atomiques.',
+  lambda: 'Lambda Λ⁰ : contient un quark étrange ; il vit environ 10⁻¹⁰ s.',
+  sigma_p: 'Sigma Σ⁺ : baryon étrange (uus), de la même famille que le proton.',
+  sigma_m: 'Sigma Σ⁻ : baryon étrange (dds), de charge −1.',
+  xi0: 'Xi Ξ⁰ : baryon à deux quarks étranges (uss).',
+  xi_m: 'Xi Ξ⁻ : baryon à deux quarks étranges (dss).',
+  omega: 'Oméga Ω⁻ : trois quarks étranges (sss). Prédit par la théorie avant sa découverte en 1964.',
+  lambda_c: 'Lambda charmé Λc⁺ : contient un quark charm ; plus de deux fois plus lourd que le proton.',
+  aproton: 'Antiproton : antiparticule du proton, de charge −1 ; il s’annihile au contact de la matière.',
+  aneutron: 'Antineutron : antiparticule du neutron, neutre.',
+  alambda: 'Antilambda Λ̄⁰ : antiparticule du Lambda, formée d’antiquarks.',
+  hydrogen: 'Atome d’hydrogène : un proton et un électron. Le plus simple des atomes.',
+  muonic_hydrogen: 'Hydrogène muonique : le muon remplace l’électron ; plus lourd, il orbite beaucoup plus près du noyau.',
+  deuterium: 'Noyau de deutérium : un proton et un neutron, l’hydrogène lourd.',
+  helium4: 'Noyau d’hélium-4 : deux protons et deux neutrons, très stable, produit dans les étoiles.',
+  antihydrogen: 'Antihydrogène : un antiproton et un positon. Sa spectroscopie teste la symétrie matière-antimatière.',
+  antideuteron: 'Antideutéron : un antiproton et un antineutron, produit rare dans les collisions de hautes énergies.',
+  positronium: 'Positronium : un électron et un positon liés ; il s’annihile en photons en quelques 10⁻¹⁰ s.',
+  pi_p: 'Pion π⁺ : méson u d̄, le plus léger des hadrons ; il se désintègre en muon et neutrino.',
+  pi_m: 'Pion π⁻ : méson d ū, antiparticule du π⁺.',
+  pi0: 'Pion π⁰ : neutre, il se désintègre presque toujours en deux photons.',
+  lambda_b: 'Lambda beauté Λb⁰ : contient un quark bottom ; environ six fois la masse du proton.',
+  sigma_b_p: 'Sigma beauté Σb⁺ : baryon à quark bottom (uub).',
+  xi_c_p: 'Xi charmé Ξc⁺ : baryon à quark charm et quark étrange (usc).',
+  antilambda_b: 'Antilambda beauté Λ̄b⁰ : antiparticule du Λb, formée d’antiquarks.',
+  B0: 'Méson B⁰ : quark bottom et antiquark down. Étudié pour la violation de la symétrie CP.',
+  Bp: 'Méson B⁺ : quark up et antiquark bottom. Étudié pour la violation de la symétrie CP.',
+  D0: 'Méson D⁰ : quark charm et antiquark up ; son étude éclaire la physique du charme.',
+  Dp: 'Méson D⁺ : quark charm et antiquark down.',
+  Kp: 'Kaon K⁺ : quark up et antiquark étrange, découvert en 1947 dans les rayons cosmiques.',
+  K0: 'Kaon K⁰ : quark down et antiquark étrange ; c’est dans ce système qu’a été observée la violation de CP, en 1964.',
+  jpsi: 'Charmonium J/ψ : paire charm–anticharm, découverte en 1974 ; elle a confirmé l’existence du quark charm.',
+  upsilon: 'Bottomonium Υ : paire bottom–antibottom, plus lourde que le J/ψ ; découverte en 1977.',
+  toponium: 'Toponium tt̄ : paire top–antitop. Le quark top se désintègre si vite qu’il forme à peine un état lié.',
+  muonium: 'Dimuonium μ⁺μ⁻ : paire antimuon–muon, équivalent muonique du positronium ; elle vit très peu de temps.',
+  tauonium: 'Ditauonium τ⁺τ⁻ : paire antitau–tau. Le tau est si instable que cet état est extrêmement éphémère.',
+  glueball: 'Glueball : état lié de gluons seuls, sans quarks. Prédit par la QCD, sa détection reste débattue.',
+  higgs_bb: 'Higgs → bb̄ : le boson de Higgs se désintègre le plus souvent en une paire bottom–antibottom.',
+  zee: 'Z → e⁺e⁻ : le boson Z, médiateur de l’interaction faible, se désintègre en paire électron–positon.',
+};
+
+// Historique : date de découverte et découvreurs (dates approximatives marquées « vers » ou « années »)
+const HIST = {
+  e: '1897 · J. J. Thomson, en étudiant les rayons cathodiques.',
+  ae: '1932 · Carl D. Anderson, dans les rayons cosmiques, peu après la prédiction de Dirac (1928).',
+  mu: '1936 · Carl D. Anderson et Seth Neddermeyer, dans les rayons cosmiques ; longtemps pris pour un méson.',
+  amu: '1936 · observé en même temps que le muon, dans les rayons cosmiques.',
+  tau: '1975 · Martin Perl et l’équipe SLAC-LBL, lors de collisions électron-positon.',
+  atau: '1975 · observé avec le tau par l’équipe de Martin Perl au SLAC.',
+  ve: 'Postulé par Pauli en 1930 ; sa détection directe date de 1956 (voir l’antineutrino).',
+  ave: '1956 · Clyde Cowan et Frederick Reines, près d’un réacteur nucléaire.',
+  vmu: '1962 · Leon Lederman, Melvin Schwartz et Jack Steinberger, au Brookhaven National Laboratory.',
+  avmu: '1962 · étudié dans la même lignée d’expériences de Brookhaven.',
+  vtau: '2000 · collaboration DONUT, au Fermilab.',
+  avtau: 'Prédit comme antiparticule du neutrino tauique ; sa mise en évidence est plus récente et plus délicate.',
+  proton: '1917 · Ernest Rutherford, en bombardant de l’azote ; le nom « proton » date de 1920.',
+  neutron: '1932 · James Chadwick.',
+  aproton: '1955 · Emilio Segrè et Owen Chamberlain, au Bevatron de Berkeley (prix Nobel 1959).',
+  aneutron: '1956 · Bruce Cork et son équipe, au Bevatron de Berkeley.',
+  lambda: '1947 · George Rochester et Clifford Butler, dans les rayons cosmiques.',
+  alambda: 'Années 1950 · observé au Bevatron de Berkeley.',
+  sigma_p: 'Début des années 1950 · observé dans les rayons cosmiques, notamment à Bristol.',
+  sigma_m: 'Début des années 1950 · observé dans les rayons cosmiques, notamment à Bristol.',
+  xi0: 'Années 1950 · observé en chambre à bulles, après la découverte du Ξ⁻ en 1952.',
+  xi_m: '1952 · Marian Danysz et Jerzy Pniewski, dans des émulsions de rayons cosmiques.',
+  omega: '1964 · équipe de Nicholas Samios à Brookhaven ; sa masse prédite a validé le modèle des quarks.',
+  lambda_c: '1975 · équipe du SLAC, à l’époque de la découverte du charme.',
+  hydrogen: '1766 · Henry Cavendish isole le gaz ; Balmer déchiffre son spectre en 1885 et Bohr l’explique en 1913.',
+  muonic_hydrogen: 'Années 1950 · premières observations, notamment par Fitch et Rainwater.',
+  deuterium: '1931 · Harold Urey, prix Nobel de chimie en 1934 pour cette découverte.',
+  helium4: '1868 · repéré dans le spectre du Soleil par Janssen et Lockyer ; isolé sur Terre en 1895 par William Ramsay.',
+  antihydrogen: '1995 · CERN, quelques atomes produits au LEAR (expérience PS210).',
+  antideuteron: '1965 · Brookhaven, dans une équipe dirigée par Dorfan.',
+  positronium: '1951 · Martin Deutsch, au MIT.',
+  pi_p: '1947 · Cecil Powell et Giuseppe Occhialini, à Bristol, dans des émulsions de rayons cosmiques (prix Nobel 1950).',
+  pi_m: '1947 · découvert en même temps que le π⁺, à Bristol.',
+  pi0: '1950 · Jack Steinberger, Bjorklund et collaborateurs, au cyclotron de Berkeley.',
+  lambda_b: '1991 · expériences du LEP au CERN.',
+  sigma_b_p: '2007 · expérience CDF au Fermilab.',
+  xi_c_p: 'Fin des années 1970 · observé dans les expériences de haute énergie, à l’époque de la chasse au charme.',
+  antilambda_b: '1991 · observé au LEP (CERN), en même temps que le Λb.',
+  B0: '1983 · collaboration ARGUS à DESY, à Hambourg.',
+  Bp: '1983 · collaboration ARGUS à DESY, à Hambourg.',
+  D0: '1976 · équipe de Gerson Goldhaber au SLAC.',
+  Dp: '1976 · équipe de Gerson Goldhaber au SLAC.',
+  Kp: '1947 · George Rochester et Clifford Butler, dans les rayons cosmiques.',
+  K0: '1947 · George Rochester et Clifford Butler ; la violation de CP observée dans ce système en 1964 a valu le prix Nobel à Cronin et Fitch.',
+  jpsi: '1974 · Burton Richter (SLAC) et Samuel Ting (Brookhaven), indépendamment ; prix Nobel 1976.',
+  upsilon: '1977 · Leon Lederman et son équipe, au Fermilab.',
+  toponium: 'Pas encore observé ; le quark top lui-même a été découvert en 1995 par CDF et DØ au Fermilab.',
+  muonium: 'Pas encore observé directement.',
+  tauonium: 'Pas encore observé directement.',
+  glueball: 'Pas de confirmation indiscutable ; les candidats sont débattus depuis les années 1970.',
+  higgs_bb: '2018 · observé par ATLAS et CMS au CERN ; le boson de Higgs lui-même avait été découvert en 2012.',
+  zee: '1983 · boson Z découvert par UA1 et UA2 au CERN ; sa désintégration en e⁺e⁻ a été observée peu après.',
+};
+
+const ALL = { ...ELEM };
+for(const [k, v] of Object.entries(COMP)) ALL[k] = { ...v, cat: 'Composites' };
+
+const COLOR = {
+  'Quarks': '#7dd3fc', 'Antiquarks': '#a5b4fc', 'Leptons': '#a5b4fc',
+  'Antileptons': '#93c5fd', 'Bosons': '#c7d2fe', 'Composites': '#60a5fa'
+};
+
+// Clé = ingrédients triés (ordre Unicode), séparés par des virgules
+const RECIPES = {
+  'd,u,u': 'proton', 'd,d,u': 'neutron', 'd,s,u': 'lambda', 'u,u,s': 'sigma_p',
+  'd,d,s': 'sigma_m', 's,s,u': 'xi0', 'd,s,s': 'xi_m', 's,s,s': 'omega', 'c,d,u': 'lambda_c',
+  'ad,au,au': 'aproton', 'ad,ad,au': 'aneutron', 'ad,as,au': 'alambda',
+  'e,proton': 'hydrogen', 'mu,proton': 'muonic_hydrogen', 'neutron,proton': 'deuterium',
+  'neutron,neutron,proton,proton': 'helium4',
+  'ae,aproton': 'antihydrogen', 'aneutron,aproton': 'antideuteron', 'ae,e': 'positronium',
+  'ad,u': 'pi_p', 'au,d': 'pi_m',
+  'Wp,e': 've', 'Wm,ve': 'e', 'Wm,ae': 'ave', 'Wp,ave': 'ae',
+  'Wm,vmu': 'mu', 'Wm,vtau': 'tau', 'Wp,mu': 'vmu', 'Wp,tau': 'vtau',
+  'Wp,avmu': 'amu', 'Wp,avtau': 'atau', 'Wm,amu': 'avmu', 'Wm,atau': 'avtau',
+  'b,d,u': 'lambda_b', 'b,u,u': 'sigma_b_p', 'c,s,u': 'xi_c_p', 'ab,ad,au': 'antilambda_b',
+  'ab,d': 'B0', 'ab,u': 'Bp', 'au,c': 'D0', 'ad,c': 'Dp', 'as,u': 'Kp', 'as,d': 'K0',
+  'ac,c': 'jpsi', 'ab,b': 'upsilon', 'at,t': 'toponium',
+  'amu,mu': 'muonium', 'atau,tau': 'tauonium',
+  'gamma,gamma': 'pi0', 'g,g': 'glueball', 'H,ab,b': 'higgs_bb', 'Z,ae,e': 'zee'
+};
+const RECIPE_LIST = Object.keys(RECIPES).map(k => k.split(','));
+
+const START_INV = { u: 3, d: 3, au: 2, ad: 2, e: 2, ae: 2, s: 1, c: 1, b: 1, t: 1, mu: 1, tau: 1,
+  ve: 1, vmu: 1, vtau: 1, as: 1, ac: 1, ab: 1, at: 1, amu: 1, atau: 1, ave: 1, avmu: 1, avtau: 1,
+  gamma: 2, g: 2, Wp: 1, Wm: 1, Z: 1, H: 1 };
+const STORE_KEY = 'particules-state-v4';
+
+let inv, cauldron, soup = [], drag = null;
+let won = null, conf = [];
+let feynOpen = false;
+const CONF_COLORS = ['#a5b4fc','#7dd3fc','#60a5fa','#c7d2fe','#a5b4fc','#93c5fd'];
+let W = 0, H = 0, soupH = 0, cx = 0, cy = 0, cr = 0;
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+const LIA_OK = [
+  'Tu as produit quelque chose. Je ne boude pas mon étonnement.',
+  'Tu vois, parfois la physique marche même avec toi.',
+  'Pas mal. Je n’ai pas dit que c’était simple, juste que tu y es arrivé.'
+];
+
+function zeroInv(){ return Object.fromEntries(Object.keys(ALL).map(k => [k, 0])); }
+
+function totalCharge(list){ return list.reduce((t, k) => t + ALL[k].q, 0); }
+
+function fmt(q){
+  const r = Math.round(q * 3);
+  if(r === 0) return '0';
+  const sign = r > 0 ? '+' : '−';
+  const n = Math.abs(r);
+  return n % 3 === 0 ? sign + (n / 3) : sign + n + '/3';
+}
+
+function fits(cand, K){
+  const cnt = {};
+  K.forEach(x => cnt[x] = (cnt[x] || 0) + 1);
+  for(const x of cand){
+    if(!cnt[x]) return false;
+    cnt[x]--;
+  }
+  return true;
+}
+
+function canExtend(k){
+  const cand = [...cauldron, k];
+  return RECIPE_LIST.some(K => fits(cand, K));
+}
+
+function enabled(k){ return !won && inv[k] > 0 && canExtend(k); }
+
+function currentProduct(){
+  if(cauldron.length < 2) return null;
+  return RECIPES[[...cauldron].sort().join(',')] || null;
+}
+
+// ---------- Mise en page ----------
+
+function resize(){
+  const dpr = window.devicePixelRatio || 1;
+  const r = cv.getBoundingClientRect();
+  W = r.width; H = r.height;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  soupH = H * 0.6;
+  cx = W / 2; cy = H * 0.8;
+  cr = Math.min(W * 0.2, H * 0.16, 90);
+  for(const p of soup){
+    p.x = Math.min(Math.max(p.x, p.r), W - p.r);
+    p.y = Math.min(Math.max(p.y, p.r), H - p.r);
+  }
+  buildBg();
+}
+
+function colorOf(k){
+  const q = ALL[k].q;
+  if(q > 0) return '#7dd3fc';   // charge positive : rouge
+  if(q < 0) return '#2563eb';   // charge négative : bleu
+  return '#c7d2fe';             // neutre : vert pâle
+}
+
+function cauldronRr(){ return Math.min(14, cr * 0.22); }
+
+function cauldronPos(i){
+  const n = cauldron.length;
+  if(n === 1) return { x: cx, y: cy };
+  const rad = won ? cr * 0.75 : cr * 0.5;
+  const a = -Math.PI / 2 + 2 * Math.PI * i / n;
+  return { x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad };
+}
+
+function cauldronHit(q){
+  const rr = cauldronRr() + 4;
+  for(let i = 0; i < cauldron.length; i++){
+    const p = cauldronPos(i);
+    if(Math.hypot(q.x - p.x, q.y - p.y) < rr) return i;
+  }
+  return -1;
+}
+
+// ---------- Particules dans la soupe ----------
+
+function spawn(key, x, y, vx = 0, vy = 0){
+  soup.push({ key, x, y, vx, vy, r: 12, drag: false });
+}
+
+function syncSoup(){
+  for(const k of Object.keys(ALL)){
+    const mine = soup.filter(p => p.key === k);
+    let diff = (inv[k] || 0) - mine.length;
+    while(diff > 0){
+      spawn(k, 14 + Math.random() * (W - 28), 14 + Math.random() * (soupH - 28));
+      diff--;
+    }
+    for(let i = mine.length - 1; diff < 0 && i >= 0; i--){
+      const p = mine[i];
+      if(p === drag) continue;
+      soup.splice(soup.indexOf(p), 1);
+      diff++;
+    }
+  }
+}
+
+// Place les nouvelles particules (indices >= before) à la sortie du chaudron
+function placeNearCauldron(before){
+  soup.slice(before).forEach(p => {
+    p.x = cx + (Math.random() - 0.5) * cr;
+    p.y = soupH - 20;
+    p.vx = (Math.random() - 0.5) * 2;
+    p.vy = -1.5;
+  });
+}
+
+// Une particule en mouvement ne peut pas être poussée si elle est glissée ou figée
+function canMove(p){ return !(drag && p === drag.p) && enabledCache[p.key]; }
+
+// Collisions : deux billes ne se traversent pas. Les figées et la glissée ne sont pas poussées.
+function separate(){
+  for(let pass = 0; pass < 2; pass++){
+    for(let i = 0; i < soup.length; i++){
+      const a = soup[i];
+      for(let j = i + 1; j < soup.length; j++){
+        const b = soup[j];
+        const ma = canMove(a), mb = canMove(b);
+        if(!ma && !mb) continue;
+        let dx = b.x - a.x, dy = b.y - a.y;
+        let d = Math.hypot(dx, dy);
+        const minD = a.r + b.r + 1;
+        if(d >= minD) continue;
+        if(d < 0.01){ dx = Math.random() - 0.5; dy = Math.random() - 0.5; d = Math.hypot(dx, dy); }
+        const push = minD - d;
+        const nx = dx / d, ny = dy / d;
+        if(ma && mb){
+          a.x -= nx * push / 2; a.y -= ny * push / 2;
+          b.x += nx * push / 2; b.y += ny * push / 2;
+        } else if(ma){
+          a.x -= nx * push; a.y -= ny * push;
+        } else {
+          b.x += nx * push; b.y += ny * push;
+        }
+      }
+    }
+  }
+  for(const p of soup){
+    if(!canMove(p)) continue;
+    p.x = Math.min(Math.max(p.x, p.r), W - p.r);
+    p.y = Math.min(Math.max(p.y, p.r), H - p.r);
+  }
+}
+
+function step(){
+  for(const p of soup){
+    if(p === drag) continue;
+    if(!enabledCache[p.key]){ p.vx = 0; p.vy = 0; continue; }
+    const a = p.agit || 0;
+    const jit = 0.8 * (1 + 3 * a);
+    p.vx += (Math.random() - 0.5) * jit;
+    p.vy += (Math.random() - 0.5) * jit;
+    p.vx *= 0.92; p.vy *= 0.92;
+    const cap = 3 * (1 + a);
+    const sp = Math.hypot(p.vx, p.vy);
+    if(sp > cap){ p.vx *= cap / sp; p.vy *= cap / sp; }
+    p.x += p.vx; p.y += p.vy;
+    if(p.x < p.r){ p.x = p.r; p.vx = Math.abs(p.vx); }
+    if(p.x > W - p.r){ p.x = W - p.r; p.vx = -Math.abs(p.vx); }
+    if(p.y < p.r){ p.y = p.r; p.vy = Math.abs(p.vy); }
+    if(p.y > H - p.r){ p.y = H - p.r; p.vy = -Math.abs(p.vy); }
+    const dc = Math.hypot(p.x - cx, p.y - cy);
+    const minD = cr + p.r;
+    if(dc < minD && dc > 0){
+      const k = (minD - dc) / dc;
+      p.x += (p.x - cx) * k;
+      p.y += (p.y - cy) * k;
+    }
+    p.agit = a * 0.985;
+  }
+  separate();
+  if(drag){
+    for(const p of soup){
+      if(p === drag.p || !enabledCache[p.key]) continue;
+      if(Math.hypot(p.x - drag.p.x, p.y - drag.p.y) < 60) p.agit = Math.max(p.agit || 0, 0.5);
+    }
+  }
+}
+
+// ---------- Dessin ----------
+
+const stars = Array.from({ length: 70 }, () => ({
+  x: Math.random(), y: Math.random(), r: 0.3 + Math.random() * 0.9, ph: Math.random() * 6.28
+}));
+
+// Caches : fond statique, sprites de halo par couleur, état « activé » par image
+let bgLayer = null;
+const spriteCache = {};
+let enabledCache = {};
+
+function grainCanvas(){
+  const g = document.createElement('canvas');
+  g.width = g.height = 128;
+  const c = g.getContext('2d');
+  const id = c.createImageData(128, 128);
+  for(let i = 0; i < id.data.length; i += 4){
+    const v = Math.random() * 255;
+    id.data[i] = id.data[i + 1] = id.data[i + 2] = v;
+    id.data[i + 3] = 16;
+  }
+  c.putImageData(id, 0, 0);
+  return g;
+}
+
+// Fond, vignette et grain sont pré-rendus une fois par taille d'écran
+function buildBg(){
+  const dpr = window.devicePixelRatio || 1;
+  const L = document.createElement('canvas');
+  L.width = Math.round(W * dpr);
+  L.height = Math.round(H * dpr);
+  const lc = L.getContext('2d');
+  lc.scale(dpr, dpr);
+  const bg = lc.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#0b1630');
+  bg.addColorStop(1, '#030614');
+  lc.fillStyle = bg;
+  lc.fillRect(0, 0, W, H);
+  const vg = lc.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+  lc.fillStyle = vg;
+  lc.fillRect(0, 0, W, H);
+  lc.fillStyle = lc.createPattern(grainCanvas(), 'repeat');
+  lc.fillRect(0, 0, W, H);
+  bgLayer = L;
+}
+
+// Sprite de halo : un dégradé dessiné une seule fois par couleur
+function sprite(color){
+  if(!spriteCache[color]){
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const x = c.getContext('2d');
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, color);
+    g.addColorStop(0.4, color);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 64, 64);
+    spriteCache[color] = c;
+  }
+  return spriteCache[color];
+}
+
+function refreshEnabled(){
+  for(const k of Object.keys(ALL)) enabledCache[k] = !won && inv[k] > 0 && canExtend(k);
+}
+
+function drawHalo(k, x, y, r, active){
+  const R = r * 2.8;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = active ? 0.45 : 0.12;
+  ctx.drawImage(sprite(colorOf(k)), x - R, y - R, R * 2, R * 2);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+}
+
+function drawGlow(x, y, R, color, alpha){
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(sprite(color), x - R, y - R, R * 2, R * 2);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+}
+
+// Sprite de particule : bille à reflet, contour selon l'état, symbole. Rendu une fois par taille.
+function particleSprite(k, r, active){
+  const dpr = window.devicePixelRatio || 1;
+  const key = `p|${k}|${r}|${active ? 1 : 0}`;
+  if(spriteCache[key]) return spriteCache[key];
+  const pad = 2, size = Math.ceil((r * 2 + pad * 2) * dpr);
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const x = c.getContext('2d');
+  x.scale(dpr, dpr);
+  const o = r + pad;
+  const col = colorOf(k);
+  x.globalAlpha = active ? 1 : 0.3;
+  x.beginPath();
+  x.arc(o, o, r, 0, Math.PI * 2);
+  x.fillStyle = col;
+  x.fill();
+  x.lineWidth = 1;
+  x.strokeStyle = active ? 'rgba(255,255,255,0.6)' : '#22386b';
+  x.stroke();
+  x.globalAlpha = active ? 1 : 0.6;
+  x.fillStyle = '#050b1a';
+  x.font = `600 ${Math.round(r * 0.95)}px Inter, system-ui, sans-serif`;
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText(ALL[k].short, o, o + 0.5);
+  spriteCache[key] = c;
+  return c;
+}
+
+// Couronne : positive = rayons qui pulsent vers l'extérieur, négative = arcs qui se contractent,
+// neutre = anneau en pointillés qui respire. Le nombre d'éléments suit |charge| (1/3, 2/3, 1, 2).
+function drawCorona(k, x, y, r, active, t){
+  const q = ALL[k].q;
+  const a = Math.abs(q);
+  const N = Math.round(a * 3) + 1;
+  ctx.save();
+  ctx.globalAlpha = active ? 1 : 0.25;
+  ctx.lineCap = 'round';
+  if(a === 0){
+    const R = r * 1.55 + Math.sin(t / 900) * r * 0.08;
+    ctx.strokeStyle = '#c7d2fe';
+    ctx.globalAlpha *= 0.55;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
+    ctx.lineDashOffset = -t / 120;
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke();
+  } else if(q > 0){
+    ctx.strokeStyle = colorOf(k);
+    ctx.lineWidth = 2;
+    for(let i = 0; i < N; i++){
+      const ang = i * Math.PI * 2 / N + t / 1400;
+      const len = r * 0.35 * (1 + 0.5 * Math.sin(t / 260 + i * 1.3));
+      const r0 = r * 1.25, r1 = r0 + len;
+      ctx.beginPath();
+      ctx.moveTo(x + Math.cos(ang) * r0, y + Math.sin(ang) * r0);
+      ctx.lineTo(x + Math.cos(ang) * r1, y + Math.sin(ang) * r1);
+      ctx.stroke();
+    }
+  } else {
+    const R = r * 1.5 - r * 0.15 * (0.5 + 0.5 * Math.sin(t / 300));
+    const seg = (2 * Math.PI * R) / (N * 2);
+    ctx.strokeStyle = colorOf(k);
+    ctx.lineWidth = 2;
+    ctx.setLineDash([seg, seg]);
+    ctx.lineDashOffset = -t / 80;
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawParticle(k, x, y, r, active){
+  const rr = Math.max(1, Math.round(r));
+  const pad = 2;
+  ctx.globalAlpha = 1;
+  ctx.drawImage(particleSprite(k, rr, active), x - rr - pad, y - rr - pad, rr * 2 + pad * 2, rr * 2 + pad * 2);
+}
+
+function draw(){
+  const t = performance.now();
+
+  if(bgLayer) ctx.drawImage(bgLayer, 0, 0, W, H);
+
+  ctx.fillStyle = '#e6f0ff';
+  for(const st of stars){
+    ctx.globalAlpha = 0.25 + 0.25 * Math.sin(t / 700 + st.ph);
+    ctx.beginPath();
+    ctx.arc(st.x * W, st.y * H, st.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.strokeStyle = 'rgba(96,165,250,0.15)';
+  ctx.setLineDash([4, 6]);
+  ctx.beginPath(); ctx.moveTo(0, soupH); ctx.lineTo(W, soupH); ctx.stroke();
+  ctx.setLineDash([]);
+
+  const pulse = 0.5 + 0.5 * Math.sin(t / 450);
+  drawGlow(cx, cy, cr * 1.9, '#60a5fa', 0.5 + 0.4 * pulse);
+
+  const body = ctx.createRadialGradient(cx, cy - cr * 0.3, cr * 0.1, cx, cy, cr);
+  body.addColorStop(0, '#15274f');
+  body.addColorStop(1, '#0a1430');
+  ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+  ctx.fillStyle = body; ctx.fill();
+  const hovering = drag && Math.hypot(drag.p.x - cx, drag.p.y - cy) < cr + 16;
+  ctx.strokeStyle = hovering ? '#ffffff' : '#60a5fa';
+  ctx.lineWidth = hovering ? 3 : 2;
+  ctx.setLineDash([6, 5]);
+  ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+
+  const rr = cauldronRr();
+  cauldron.forEach((k, i) => {
+    const p = cauldronPos(i);
+    drawHalo(k, p.x, p.y, rr, true);
+    drawCorona(k, p.x, p.y, rr, true, t);
+    drawParticle(k, p.x, p.y, rr, true);
+  });
+
+  if(won){
+    const beat = 1 + 0.06 * Math.sin(t / 200);
+    const R = cr * 0.42 * beat;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R + 10, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(96,165,250,0.18)';
+    ctx.fill();
+    drawHalo(won, cx, cy, R, true);
+    drawCorona(won, cx, cy, R, true, t);
+    drawParticle(won, cx, cy, R, true);
+  }
+
+  for(const p of soup){
+    const a = p.agit || 0;
+    const isDrag = drag && p === drag.p;
+    const amp = isDrag ? 1 + 2 * a : a * 2;
+    const jit = a > 0.05 || isDrag;
+    const sx = jit ? (Math.random() - 0.5) * amp : 0;
+    const sy = jit ? (Math.random() - 0.5) * amp : 0;
+    const active = isDrag || enabledCache[p.key];
+    drawHalo(p.key, p.x + sx, p.y + sy, p.r, active);
+    if(a > 0.15){
+      ctx.beginPath();
+      ctx.arc(p.x + sx, p.y + sy, p.r + 4, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255,255,255,${(a * 0.6).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    drawCorona(p.key, p.x + sx, p.y + sy, p.r, active, t);
+    drawParticle(p.key, p.x + sx, p.y + sy, p.r, active);
+  }
+
+  if(drag){
+    const p = drag.p;
+    const txt = `${ALL[p.key].name} · ${fmt(ALL[p.key].q)}`;
+    ctx.font = '12px system-ui, sans-serif';
+    const tw = ctx.measureText(txt).width;
+    const bx = Math.min(Math.max(p.x - tw / 2 - 6, 4), W - tw - 16);
+    const by = Math.max(p.y - 34, 4);
+    ctx.fillStyle = 'rgba(5,11,26,0.9)';
+    ctx.fillRect(bx, by, tw + 12, 20);
+    ctx.fillStyle = '#e6f0ff';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(txt, bx + 6, by + 10);
+  }
+
+  for(const c of conf){
+    ctx.globalAlpha = Math.max(0, c.life / 90);
+    ctx.fillStyle = c.color;
+    ctx.fillRect(c.x, c.y, c.s, c.s);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function burst(x, y, n = 50){
+  for(let i = 0; i < n; i++){
+    conf.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 8,
+      vy: (Math.random() - 0.5) * 8 - 3,
+      s: 2 + Math.random() * 3,
+      life: 90,
+      color: CONF_COLORS[Math.floor(Math.random() * CONF_COLORS.length)]
+    });
+  }
+}
+
+function updateConf(){
+  for(const c of conf){
+    c.x += c.vx; c.y += c.vy;
+    c.vy += 0.12; c.vx *= 0.98;
+    c.life--;
+  }
+  conf = conf.filter(c => c.life > 0);
+  if(won && Math.random() < 0.03){
+    burst(cx + (Math.random() - 0.5) * cr * 1.5, cy + (Math.random() - 0.5) * cr, 14);
+  }
+}
+
+function loop(){
+  refreshEnabled();
+  step();
+  updateConf();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// ---------- Diagrammes de Feynman ----------
+
+const ANTI_COMP = ['aproton','aneutron','alambda','antihydrogen','antideuteron','antilambda_b'];
+function isBoson(k){ return ALL[k].cat === 'Bosons'; }
+function isComp(k){ return ALL[k].cat === 'Composites'; }
+function isAnti(k){ return ['Antiquarks','Antileptons'].includes(ALL[k].cat) || ANTI_COMP.includes(k); }
+
+// Animations SMIL : désactivées si l'utilisateur préfère moins de mouvement
+const reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
+function anim(xml){ return reduceMotion ? '' : xml; }
+
+function wavyPath(x1, y1, x2, y2, phase = 0){
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1;
+  const nx = -dy / L, ny = dx / L;
+  const periods = Math.max(3, Math.round(L / 14));
+  const S = periods * 6;
+  let d = `M${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  for(let i = 1; i <= S; i++){
+    const t = i / S;
+    const off = 4 * Math.sin(2 * Math.PI * periods * t + phase);
+    d += ` L${(x1 + dx * t + nx * off).toFixed(1)} ${(y1 + dy * t + ny * off).toFixed(1)}`;
+  }
+  return d;
+}
+
+// Petite particule qui parcourt une ligne
+function traveler(path, col, dur, begin){
+  return anim(`<circle r="2.6" fill="${col}"><animateMotion dur="${dur}" begin="${begin}s" repeatCount="indefinite" path="${path}"/></circle>`);
+}
+
+function lineSVG(x1, y1, x2, y2, k){
+  if(k === 'H')
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fbbf24" stroke-width="2" stroke-dasharray="6 4">` +
+      anim('<animate attributeName="stroke-dashoffset" from="0" to="-10" dur="0.8s" repeatCount="indefinite"/>') + '</line>';
+  if(isBoson(k)){
+    const d0 = wavyPath(x1, y1, x2, y2, 0), d1 = wavyPath(x1, y1, x2, y2, Math.PI);
+    return `<path d="${d0}" fill="none" stroke="#c7d2fe" stroke-width="1.8">` +
+      anim(`<animate attributeName="d" values="${d0};${d1};${d0}" dur="1.2s" repeatCount="indefinite"/>`) + '</path>';
+  }
+  if(isComp(k))
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#60a5fa" stroke-width="5" stroke-linecap="round" opacity=".55"/>`;
+  const col = colorOf(k);
+  let out = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="2"/>`;
+  const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  const th = Math.atan2(y2 - y1, x2 - x1) + (isAnti(k) ? Math.PI : 0);
+  const pts = [0, 2.5, -2.5].map(a => [mx + Math.cos(th + a) * 5, my + Math.sin(th + a) * 5]);
+  out += `<polygon points="${pts.map(q => q.join(',')).join(' ')}" fill="${col}"/>`;
+  return out;
+}
+
+function travelColor(k){
+  if(isBoson(k)) return '#c7d2fe';
+  if(isComp(k)) return '#60a5fa';
+  return colorOf(k);
+}
+
+function diagramSVG(inputs, product){
+  const W = 340, H = 230, vx = 200, vy = 115, ox = 330, x0 = 20;
+  const n = inputs.length;
+  const ys = n === 2 ? [55, 175] : n === 3 ? [40, 115, 190] : [28, 86, 144, 200];
+  const pts = inputs.map((k, i) => ({ k, x: x0, y: ys[i] }));
+  let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">`;
+  s += `<text x="${W / 2}" y="14" text-anchor="middle" fill="#e6f1f5" font-size="12">${inputs.map(k => ALL[k].short).join(' + ')} → ${ALL[product].short}</text>`;
+
+  pts.forEach(p => { s += lineSVG(p.x, p.y, vx, vy, p.k); });
+
+  const composite = isComp(product);
+  if(composite && !inputs.some(isBoson)){
+    const t = 0.6;
+    const q = pts.map(p => ({ x: p.x + (vx - p.x) * t, y: p.y + (vy - p.y) * t }));
+    const quarky = inputs.every(k => ['Quarks', 'Antiquarks'].includes(ALL[k].cat));
+    const lab = quarky ? 'g' : (inputs.some(isComp) ? 'π' : 'γ');
+    const col = lab === 'g' ? '#a5b4fc' : lab === 'π' ? '#fb923c' : '#ffffff';
+    for(let i = 0; i < q.length - 1; i++){
+      const d = wavyPath(q[i].x, q[i].y, q[i + 1].x, q[i + 1].y, 0);
+      s += `<path d="${d}" fill="none" stroke="${col}" stroke-width="1.2">` +
+        anim('<animate attributeName="opacity" values="0.35;1;0.35" dur="1s" repeatCount="indefinite"/>') + '</path>';
+      s += `<text x="${(q[i].x + q[i + 1].x) / 2 + 4}" y="${(q[i].y + q[i + 1].y) / 2 - 4}" fill="${col}" font-size="10">${lab}</text>`;
+    }
+  }
+
+  if(composite)
+    s += `<circle cx="${vx}" cy="${vy}" r="16" fill="rgba(96,165,250,.12)" stroke="#60a5fa" stroke-dasharray="3 3">` +
+      anim('<animate attributeName="stroke-opacity" values="0.35;1;0.35" dur="1.6s" repeatCount="indefinite"/>') + '</circle>';
+  s += `<circle cx="${vx}" cy="${vy}" r="3" fill="#ffffff">` +
+    anim('<animate attributeName="r" values="3;5;3" dur="1.2s" repeatCount="indefinite"/>') + '</circle>';
+  s += lineSVG(vx, vy, ox, vy, product);
+
+  // particules qui convergent vers le sommet, puis le produit qui repart
+  pts.forEach((p, i) => {
+    s += traveler(`M${p.x} ${p.y} L${vx} ${vy}`, travelColor(p.k), '1.6s', (i * 0.4).toFixed(1));
+  });
+  s += traveler(`M${vx} ${vy} L${ox} ${vy}`, travelColor(product), '1.6s', '0.8');
+
+  pts.forEach(p => { s += `<text x="${p.x}" y="${p.y - 8}" fill="#e6f1f5" font-size="11">${ALL[p.k].short}</text>`; });
+  s += `<text x="${ox}" y="${vy - 10}" text-anchor="end" fill="#e6f1f5" font-size="11">${ALL[product].short}</text>`;
+  return s + '</svg>';
+}
+
+function renderFeyn(){
+  const el = document.getElementById('feyn');
+  const show = !!won && !!quiz && quiz.answered === quiz.answer;
+  document.getElementById('feynBtn').hidden = !show;
+  if(show){
+    el.innerHTML = '<button class="x" id="feynClose" aria-label="Fermer">✕</button>' +
+      diagramSVG(cauldron.slice().sort(), won) +
+      `<p class="edu">${EDU[won] || ''}</p><p class="hist">${HIST[won] || ''}</p>`;
+    el.classList.toggle('on', feynOpen);
+    document.getElementById('feynClose').onclick = () => { feynOpen = false; renderFeyn(); };
+  } else {
+    el.classList.remove('on');
+    el.innerHTML = '';
+  }
+}
+
+// ---------- Son ----------
+
+let audioCtx = null;
+let soundOn = localStorage.getItem('particules-sound') !== 'off';
+const VOICE = {
+  'Quarks':      { type: 'triangle', f: 440 },
+  'Antiquarks':  { type: 'triangle', f: 330 },
+  'Leptons':     { type: 'sine',     f: 660 },
+  'Antileptons': { type: 'sine',     f: 495 },
+  'Bosons':      { type: 'sawtooth', f: 220 },
+  'Composites':  { type: 'square',   f: 262 }
+};
+
+function ensureAudio(){
+  if(!audioCtx){
+    try{ audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }catch(_){ return; }
+  }
+  if(audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function audioNow(){ return audioCtx ? audioCtx.currentTime : 0; }
+
+// Timbre selon le type, hauteur décalée par la charge
+function tone(k, when, dur, gain, freqMul = 1){
+  if(!soundOn || !audioCtx) return;
+  const v = VOICE[ALL[k].cat];
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = v.type;
+  o.frequency.value = v.f * freqMul;
+  o.detune.value = ALL[k].q * 120;
+  g.gain.setValueAtTime(0.0001, when);
+  g.gain.exponentialRampToValueAtTime(gain, when + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  o.connect(g);
+  g.connect(audioCtx.destination);
+  o.start(when);
+  o.stop(when + dur + 0.05);
+}
+
+function dragBlip(k){
+  ensureAudio();
+  if(!audioCtx) return;
+  tone(k, audioNow(), 0.07, 0.04, 1 + (Math.random() - 0.5) * 0.1);
+}
+
+function plop(k){
+  ensureAudio();
+  if(!audioCtx) return;
+  tone(k, audioNow(), 0.18, 0.08, 0.6);
+}
+
+function celebrate(ingredients, product){
+  ensureAudio();
+  if(!audioCtx) return;
+  const t0 = audioNow();
+  ingredients.forEach((k, i) => tone(k, t0 + i * 0.09, 0.2, 0.07));
+  [1, 1.25, 1.5].forEach((m, i) => tone(product, t0 + 0.35 + i * 0.06, 1.0, 0.08, m));
+}
+
+function setSoundLabel(){
+  document.getElementById('sound').textContent = soundOn ? 'Son : oui' : 'Son : non';
+}
+
+// ---------- Quiz ----------
+
+const MAX_MISTAKES = 3;
+let score = 0, mistakes = 0, gameOver = false, quiz = null, quizOpen = false;
+const PRODUCTS = [...new Set(Object.values(RECIPES))];
+
+function shuffle(a){
+  for(let i = a.length - 1; i > 0; i--){
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function labelOf(ks){ return [...ks].sort().map(k => ALL[k].short).join(' + '); }
+
+// Question à trois choix ; les réponses sont toujours des noms de particules
+function makeQuiz(product, ingredients){
+  const correct = ALL[product].name;
+  let prompt, pool;
+  if(Math.random() < 0.5){
+    prompt = `Quelle particule est formée de ${labelOf(ingredients)} ?`;
+    pool = PRODUCTS.filter(k => k !== product);
+  } else {
+    prompt = `Quelle particule a une charge électrique de ${fmt(ALL[product].q)} ?`;
+    pool = PRODUCTS.filter(k => ALL[k].q !== ALL[product].q);
+  }
+  const names = [];
+  for(const k of shuffle([...pool])){
+    const n = ALL[k].name;
+    if(n !== correct && !names.includes(n)) names.push(n);
+    if(names.length === 2) break;
+  }
+  const choices = shuffle([correct, ...names]);
+  return { prompt, choices, answer: choices.indexOf(correct), answered: null };
+}
+
+function answer(i){
+  if(!quiz || quiz.answered !== null || gameOver) return;
+  quiz.answered = i;
+  if(i === quiz.answer){
+    score++;
+    quizOpen = false;
+    feynOpen = true;
+    msg(`+1 point ! ${pick(LIA_OK)}`, 'ok');
+  } else {
+    mistakes++;
+    msg(`Mauvaise réponse. Il te reste ${Math.max(0, MAX_MISTAKES - mistakes)} essai(s).`, 'ko');
+    if(mistakes >= MAX_MISTAKES){
+      gameOver = true;
+      quizOpen = false;
+      msg('Game over. Trois erreurs : Lia n’est même pas surprise.', 'ko');
+    }
+  }
+  save(); renderFeyn(); renderQuiz();
+}
+
+function closeQuiz(){
+  quizOpen = false;
+  save(); renderQuiz();
+}
+
+function renderQuiz(){
+  const box = document.getElementById('qpanel');
+  const b = document.getElementById('reset');
+  document.getElementById('hud').textContent = `Score ${score} · Erreurs ${mistakes}/${MAX_MISTAKES}`;
+
+  if(gameOver){
+    box.classList.add('on');
+    box.innerHTML = `<div class="q">Game over</div><div class="info">Score final : ${score}</div>`;
+    b.textContent = 'Nouvelle partie ↺';
+    b.style.background = 'var(--acc)';
+    b.style.color = '#001';
+    b.disabled = false;
+    return;
+  }
+
+  const open = !!quiz && quizOpen;
+  box.classList.toggle('on', open);
+  box.innerHTML = '';
+  if(open){
+    const q = document.createElement('div');
+    q.className = 'q';
+    q.textContent = quiz.prompt;
+    box.appendChild(q);
+    const opts = document.createElement('div');
+    opts.className = 'opts';
+    quiz.choices.forEach((c, i) => {
+      const btn = document.createElement('button');
+      btn.textContent = c;
+      btn.disabled = quiz.answered !== null;
+      if(quiz.answered !== null){
+        if(i === quiz.answer) btn.classList.add('good');
+        else if(i === quiz.answered) btn.classList.add('bad');
+      }
+      btn.onclick = () => answer(i);
+      opts.appendChild(btn);
+    });
+    box.appendChild(opts);
+    if(quiz.answered !== null && quiz.answered !== quiz.answer){
+      const info = document.createElement('div');
+      info.className = 'info';
+      info.textContent = `Bonne réponse : ${quiz.choices[quiz.answer]}`;
+      box.appendChild(info);
+      const ok = document.createElement('button');
+      ok.textContent = 'Compris';
+      ok.onclick = closeQuiz;
+      box.appendChild(ok);
+    }
+  }
+  setResetLabel(!!won);
+  b.disabled = !!quiz && quiz.answered === null;
+}
+
+// ---------- Actions ----------
+
+function commit(p){
+  soup.splice(soup.indexOf(p), 1);
+  inv[p.key]--;
+  cauldron.push(p.key);
+  afterChange();
+}
+
+function returnFromCauldron(i){
+  if(won) return;
+  const k = cauldron.splice(i, 1)[0];
+  inv[k] = (inv[k] || 0) + 1;
+  const before = soup.length;
+  syncSoup();
+  placeNearCauldron(before);
+  msg('');
+  save(); updateCharge();
+}
+
+function afterChange(){
+  const product = currentProduct();
+  if(product){
+    won = product;
+    burst(cx, cy, 70);
+    celebrate(cauldron.slice(), product);
+    msg(`✨ ${ALL[product].name} produit ! ${pick(LIA_OK)} Appuie sur « Recommencer » pour une nouvelle partie.`, 'ok');
+    setResetLabel(true);
+    quiz = makeQuiz(product, cauldron.slice());
+    quizOpen = true;
+    renderFeyn();
+    renderQuiz();
+  } else {
+    msg('');
+  }
+  save(); updateCharge();
+}
+
+function setResetLabel(win){
+  const b = document.getElementById('reset');
+  b.textContent = win ? 'Recommencer ↺' : 'Réinitialiser';
+  b.style.background = win ? 'var(--acc)' : '';
+  b.style.color = win ? '#001' : '';
+  b.style.fontWeight = win ? '700' : '';
+}
+
+cv.onpointerdown = e => {
+  if(won) return;
+  const q = pos(e);
+  const ci = cauldronHit(q);
+  if(ci >= 0){ returnFromCauldron(ci); return; }
+  for(let i = soup.length - 1; i >= 0; i--){
+    const p = soup[i];
+    if(enabled(p.key) && Math.hypot(q.x - p.x, q.y - p.y) < p.r + 6){
+      drag = { p, ox: q.x - p.x, oy: q.y - p.y, moved: 0, last: 0 };
+      p.agit = 1;
+      ensureAudio();
+      dragBlip(p.key);
+      p.vx = 0; p.vy = 0;
+      cv.setPointerCapture(e.pointerId);
+      return;
+    }
+  }
+};
+
+cv.onpointermove = e => {
+  if(!drag) return;
+  const q = pos(e);
+  const nx = q.x - drag.ox, ny = q.y - drag.oy;
+  drag.moved += Math.hypot(nx - drag.p.x, ny - drag.p.y);
+  drag.p.x = nx;
+  drag.p.y = ny;
+  const t = performance.now();
+  if(drag.moved > 14 && t - drag.last > 90){
+    dragBlip(drag.p.key);
+    drag.moved = 0;
+    drag.last = t;
+  }
+};
+
+function endDrag(e){
+  if(!drag) return;
+  const p = drag.p;
+  drag = null;
+  const inside = Math.hypot(p.x - cx, p.y - cy) < cr + 16;
+  if(inside && canExtend(p.key)){
+    plop(p.key);
+    commit(p);
+  }
+  // sinon la particule reste exactement là où elle a été lâchée (immobile si désactivée)
+  save(); updateCharge();
+}
+cv.onpointerup = endDrag;
+cv.onpointercancel = endDrag;
+
+function pos(e){
+  const r = cv.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+// ---------- État, sauvegarde, interface ----------
+
+function save(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify({ inv, cauldron, won, score, mistakes, gameOver, quiz, quizOpen, feynOpen })); }catch(_){}
+}
+
+function updateCharge(){
+  document.getElementById('charge').textContent =
+    cauldron.length ? `Charge totale du chaudron : ${fmt(totalCharge(cauldron))}` : '';
+}
+
+function pick(arr){ return arr[Math.floor(Math.random() * arr.length)]; }
+
+function msg(text, cls = ''){
+  const el = document.getElementById('msg');
+  el.textContent = text || 'Lia attend. Sans conviction.';
+  el.className = cls;
+}
+
+function reset(say = true){
+  if(gameOver){ score = 0; mistakes = 0; gameOver = false; }
+  quiz = null;
+  quizOpen = false;
+  inv = { ...zeroInv(), ...START_INV };
+  cauldron = [];
+  won = null;
+  conf = [];
+  setResetLabel(false);
+  feynOpen = false;
+  renderFeyn();
+  renderQuiz();
+  soup = [];
+  syncSoup();
+  if(say) msg('Inventaire remis à zéro. Le big bang, version 4.', 'ok');
+  save(); updateCharge();
+}
+
+document.getElementById('clear').onclick = () => {
+  if(won) return msg('Partie gagnée : le chaudron reste tel quel. Appuie sur « Recommencer ».', 'ko');
+  while(cauldron.length) returnFromCauldron(cauldron.length - 1);
+  msg('Chaudron vidé. Rien de tel qu’un bon nettoyage.', 'ok');
+};
+document.getElementById('reset').onclick = () => {
+  if(quiz && quiz.answered === null && !gameOver) return msg('Réponds d’abord à la question.', 'ko');
+  reset(true);
+};
+
+window.addEventListener('resize', resize);
+
+document.getElementById('feynBtn').onclick = () => { feynOpen = !feynOpen; renderFeyn(); };
+
+document.getElementById('sound').onclick = () => {
+  soundOn = !soundOn;
+  try{ localStorage.setItem('particules-sound', soundOn ? 'on' : 'off'); }catch(_){}
+  if(soundOn) ensureAudio();
+  setSoundLabel();
+};
+
+function init(){
+  resize();
+  try{
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if(s && s.inv){
+      inv = { ...zeroInv(), ...s.inv };
+      cauldron = s.cauldron || [];
+      won = s.won || null;
+      score = s.score || 0;
+      mistakes = s.mistakes || 0;
+      gameOver = !!s.gameOver;
+      quiz = s.quiz || null;
+      quizOpen = !!s.quizOpen;
+      setResetLabel(!!won);
+      feynOpen = !!s.feynOpen;
+      renderFeyn();
+      renderQuiz();
+      soup = [];
+      syncSoup();
+      updateCharge();
+    } else reset(false);
+  }catch(_){ reset(false); }
+  loop();
+}
+
+setSoundLabel();
+init();
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
