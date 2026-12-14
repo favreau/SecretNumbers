@@ -313,7 +313,11 @@ XK|XKX|000|Kosovo`;
   const LISTE = PAYS.trim().split('\n').map(l => {
     const [a2, a3, num, nom] = l.trim().split('|');
     return { a2, a3, num: Number(num) || null, nom };
-  }).sort((x, y) => x.nom.localeCompare(y.nom, 'fr'));
+  }).filter(c => c.a3 !== 'USA').concat([
+    { a2:'us', a3:'USA', num:840, nom:'États-Unis contigus', key:'USA-48', regionBox:[-125,-66,24,50] },
+    { a2:'us', a3:'USA', num:840, nom:'Alaska', key:'USA-AK', regionBox:[-180,-129,51,72] },
+    { a2:'us', a3:'USA', num:840, nom:'Hawaï', key:'USA-HI', regionBox:[-161,-154,18,23] }
+  ]).sort((x, y) => x.nom.localeCompare(y.nom, 'fr'));
 
   const $ = s => document.querySelector(s);
   const fmt = n => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('fr-FR');
@@ -508,8 +512,8 @@ XK|XKX|000|Kosovo`;
   // Anneaux du contour à afficher : pour la France et ses territoires, on ne garde
   // que les anneaux dont le centre se trouve dans la boîte du territoire.
   function getRings(c) {
-    const box = BOX[c.a3];
-    const f = S.geoById[box ? 250 : c.num];
+    const box = c.regionBox || BOX[c.a3];
+    const f = S.geoById[BOX[c.a3] && !c.regionBox ? 250 : c.num];
     if (!f) return null;
     const all = f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates.flat();
     if (!box) return all;
@@ -546,13 +550,14 @@ XK|XKX|000|Kosovo`;
     const tiles = await loadTiles(r, z);
     if (my !== S.tok) return;
 
-    const N = 220; // nœuds sur le côté le plus long du pays
+    const N = 150; // maillage optimisé pour accélérer le changement de pays
     const span = Math.max(maxX - minX, maxY - minY);
     const nx = Math.max(2, Math.round(N * (maxX - minX) / span));
     const ny = Math.max(2, Math.round(N * (maxY - minY) / span));
     const W = nx + 1, H = ny + 1, total = W * H;
     const pos = new Float32Array(total * 3), colA = new Float32Array(total * 3);
     const base = new Float32Array(total);
+    const land = new Uint8Array(total);
     let mx = -1e9, mn = 1e9;
 
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
@@ -564,13 +569,13 @@ XK|XKX|000|Kosovo`;
       base[k] = Math.max(0, e);
       const col = ramp(base[k]);
       colA[k * 3] = col.r; colA[k * 3 + 1] = col.g; colA[k * 3 + 2] = col.b;
-      if (inside(lon, lat, rings)) { mx = Math.max(mx, e); mn = Math.min(mn, e); }
+      if (land[k] = inside(lon, lat, rings)) { mx = Math.max(mx, e); mn = Math.min(mn, e); }
     }
 
     const idx = [];
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-      const cl = minX + (maxX - minX) * (i + 0.5) / nx, ct = maxY - (maxY - minY) * (j + 0.5) / ny;
-      if (!inside(cl, ct, rings)) continue;
+      const center = j * W + i;
+      if (!land[center] && !land[center + 1] && !land[center + W] && !land[center + W + 1]) continue;
       const a = j * W + i, b = a + 1, c2 = a + W, d = c2 + 1;
       idx.push(a, c2, b, b, c2, d);
     }
@@ -598,6 +603,7 @@ XK|XKX|000|Kosovo`;
     country.castShadow = true;
     country.receiveShadow = true;
     group.add(country);
+
 
     // Repère lumineux placé aux coordonnées géographiques de la capitale.
     const capitalLatLng = S.curD?.capitalInfo?.latlng;
@@ -703,6 +709,12 @@ XK|XKX|000|Kosovo`;
       const result = await response.json();
       const d = Array.isArray(result) ? result[0] : result;
       if (!hasUsefulDetails(d)) throw new Error('REST Countries a renvoyé une fiche vide ou incomplète');
+      if (!(Number(d.population) > 0)) {
+        try {
+          const fallback = await fetchFallbackCountry(c.a3);
+          if (Number(fallback.population) > 0) d.population = fallback.population;
+        } catch { /* La fiche reste utilisable même si la population est absente. */ }
+      }
       S.det[c.a3] = d;
       try { localStorage.setItem(cacheKey, JSON.stringify(d)); } catch (e) { /* stockage facultatif */ }
       return d;
@@ -776,6 +788,7 @@ XK|XKX|000|Kosovo`;
           <dt>Capitale</dt><dd>${(d.capital || []).join(', ') || '—'}</dd>
           <dt>${metro ? 'Population (France entière)' : 'Population'}</dt><dd>${fmt(pop)} hab.</dd>
           <dt>${metro ? 'Superficie métropolitaine' : 'Superficie'}</dt><dd>${fmt(area)} km²</dd>
+
           <dt>Densité</dt><dd>${fmt(Math.round(dens))} hab./km²</dd>
           <dt>Continents</dt><dd>${continents}</dd>
           <dt>Langues</dt><dd>${langs}</dd>
@@ -797,18 +810,18 @@ XK|XKX|000|Kosovo`;
     sel.appendChild(ph);
     LISTE.forEach(c => {
       const o = document.createElement('option');
-      o.value = c.a3; o.textContent = c.nom;
+      o.value = c.key || c.a3; o.textContent = c.nom;
       sel.appendChild(o);
     });
     sel.onchange = () => {
-      const c = LISTE.find(x => x.a3 === sel.value);
+      const c = LISTE.find(x => (x.key || x.a3) === sel.value);
       if (c) pick(c);
     };
   }
 
   async function pick(c) {
     S.cur = c; S.curD = null; S.stats = null;
-    $('#pays').value = c.a3;
+    $('#pays').value = c.key || c.a3;
     renderInfo(c);
     const d = await details(c);
     if (S.cur !== c) return;
