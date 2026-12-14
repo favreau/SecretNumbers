@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<meta name="description" content="Explorez les pays du monde en relief 3D interactif, avec leurs données clés.">
+<title>Atlas Relief</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/SSAOShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/DepthLimitedBlurShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/Pass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/SSAOPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<style>
+:root{--bg:#0b1020;--card:rgba(255,255,255,.05);--line:rgba(255,255,255,.12);--txt:#e8ecf7;--mut:#8f9bb8;--acc:#7dd3fc;--acc2:#f0abfc}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;color:var(--txt);background:radial-gradient(900px 500px at 80% -10%,#1d2b5c,transparent 70%),var(--bg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+#app{height:100%;max-width:960px;margin:0 auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+header{display:flex;align-items:center;gap:12px}
+h1{font-size:14px;margin:0;letter-spacing:.4px;white-space:nowrap;color:var(--mut);font-weight:600;text-transform:uppercase}
+select{flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:#121a33;color:var(--txt);font-size:15px;outline:none}
+select:focus{border-color:var(--acc)}
+#stage{position:relative;flex:1 1 auto;min-height:180px;border-radius:14px;border:1px solid var(--line);overflow:hidden;background:rgba(8,12,26,.35)}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#gl:active{cursor:grabbing}
+#status{position:absolute;left:10px;top:8px;font-size:11px;color:var(--mut);pointer-events:none;max-width:70%;line-height:1.3}
+#info{display:flex;gap:12px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--card);min-height:96px}
+.flag{width:150px;flex:0 0 150px;border-radius:6px;box-shadow:0 4px 16px rgba(0,0,0,.4);border:1px solid var(--line)}
+.txt{min-width:0;flex:1}
+.txt h2{font-size:17px;margin:0;line-height:1.2}
+.sub{color:var(--mut);font-size:12px;margin:2px 0 6px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0;font-size:12.5px}
+dt{color:var(--mut);white-space:nowrap}
+dd{margin:0;text-align:right;overflow:hidden;text-overflow:ellipsis}
+.lia{font-style:italic;color:var(--acc2);font-size:12px;margin:6px 0 0;line-height:1.35}
+.hint{color:var(--mut);font-size:13px;margin:0}
+.ctl{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--mut)}
+.ctl input{flex:1;accent-color:var(--acc)}
+.ctl b{color:var(--txt);min-width:36px;text-align:right;font-weight:600}
+.ctl.ao{margin-top:-3px}
+@media (max-width:520px){
+  .flag{width:96px;flex-basis:96px}
+  dl{font-size:12px}
+  .txt h2{font-size:15px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Atlas Relief</h1>
+    <select id="pays" aria-label="Choisir un pays"></select>
+  </header>
+
+  <div id="stage">
+    <canvas id="gl"></canvas>
+    <span id="status">Chargement du monde…</span>
+  </div>
+
+  <section id="info"><p class="hint">Choisissez un pays dans la liste.</p></section>
+
+  <div class="ctl">
+    <span>Exagération du relief</span>
+    <input id="exag" type="range" min="1" max="100" step="1" value="10">
+    <b id="exv">×10</b>
+  </div>
+  <div class="ctl ao">
+    <span>Occlusion ambiante</span>
+    <input id="ao" type="range" min="0" max="12" step="1" value="6" aria-label="Intensité de l'occlusion ambiante">
+    <b id="aov">×6</b>
+  </div>
+</div>
+
+<script>
+(() => {
+  const GEO_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json';
+  const DETAIL_URL = a3 => `https://restcountries.com/v3.1/alpha/${a3}?fields=name,capital,capitalInfo,region,subregion,area,population,languages,currencies,borders,timezones,continents,landlocked,independent,unMember,car,startOfWeek`;
+  const TILE = z => `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/`;
+  const FRANCE_KM2 = 643801;
+  const SUP_METRO_KM2 = 543940;
+  // Boîtes géographiques (lon min, lon max, lat min, lat max) pour séparer métropole et outre-mer
+  // dans le contour de la France. Un pays absent de cette table garde son contour entier.
+  const BOX = {
+    FRA: [-5.5, 9.7, 41.2, 51.2],
+    GUF: [-55, -51, 2, 6], REU: [55, 56.5, -21.5, -20.8], GLP: [-62, -61, 15.8, 16.6],
+    MTQ: [-61.3, -60.8, 14.3, 14.9], MYT: [45, 45.4, -13, -12.5], NCL: [164, 168, -23, -19],
+    PYF: [-155, -134, -28, -8], SPM: [-57, -56, 46.7, 47.2], WLF: [-178.3, -176, -14.4, -13.2],
+    MAF: [-63.2, -62.6, 17.8, 18.2], BLM: [-63, -62.7, 17.8, 18.2], ATF: [39, 78, -50, -37]
+  };
+  // Palette de relief (teintes hypsométriques) : vert des plaines, ocre des collines,
+  // brun des hauts plateaux, gris des hautes montagnes, blanc des sommets enneigés
+  const STOPS = [
+    [0, '#2e6b34'], [150, '#4f8f3a'], [400, '#8fb84c'], [800, '#d9c85c'],
+    [1500, '#c09a52'], [2500, '#8c6a4c'], [3500, '#a8a29c'], [4500, '#e4e2de'], [6000, '#ffffff']
+  ];
+
+  /* Liste fixe : ISO alpha-2 | ISO alpha-3 | ISO numérique | nom français */
+  const PAYS = `
+AF|AFG|004|Afghanistan
+ZA|ZAF|710|Afrique du Sud
+AL|ALB|008|Albanie
+DZ|DZA|012|Algérie
+DE|DEU|276|Allemagne
+AD|AND|020|Andorre
+AO|AGO|024|Angola
+AG|ATG|028|Antigua-et-Barbuda
+SA|SAU|682|Arabie saoudite
+AR|ARG|032|Argentine
+AM|ARM|051|Arménie
+AU|AUS|036|Australie
+AT|AUT|040|Autriche
+AZ|AZE|031|Azerbaïdjan
+BS|BHS|044|Bahamas
+BH|BHR|048|Bahreïn
+BD|BGD|050|Bangladesh
+BB|BRB|052|Barbade
+BE|BEL|056|Belgique
+BZ|BLZ|084|Belize
+BJ|BEN|204|Bénin
+BT|BTN|064|Bhoutan
+BY|BLR|112|Biélorussie
+MM|MMR|104|Birmanie
+BO|BOL|068|Bolivie
+BA|BIH|070|Bosnie-Herzégovine
+BW|BWA|072|Botswana
+BR|BRA|076|Brésil
+BN|BRN|096|Brunei
+BG|BGR|100|Bulgarie
+BF|BFA|854|Burkina Faso
+BI|BDI|108|Burundi
+KH|KHM|116|Cambodge
+CM|CMR|120|Cameroun
+CA|CAN|124|Canada
+CV|CPV|132|Cap-Vert
+CF|CAF|140|République centrafricaine
+CL|CHL|152|Chili
+CN|CHN|156|Chine
+CY|CYP|196|Chypre
+CO|COL|170|Colombie
+KM|COM|174|Comores
+CG|COG|178|Congo
+CD|COD|180|République démocratique du Congo
+KP|PRK|408|Corée du Nord
+KR|KOR|410|Corée du Sud
+CR|CRI|188|Costa Rica
+CI|CIV|384|Côte d'Ivoire
+HR|HRV|191|Croatie
+CU|CUB|192|Cuba
+DK|DNK|208|Danemark
+DJ|DJI|262|Djibouti
+DM|DMA|212|Dominique
+EG|EGY|818|Égypte
+AE|ARE|784|Émirats arabes unis
+EC|ECU|218|Équateur
+ER|ERI|232|Érythrée
+ES|ESP|724|Espagne
+EE|EST|233|Estonie
+SZ|SWZ|748|Eswatini
+US|USA|840|États-Unis
+ET|ETH|231|Éthiopie
+FJ|FJI|242|Fidji
+FI|FIN|246|Finlande
+FR|FRA|250|France (métropole)
+GF|GUF|254|Guyane française
+RE|REU|638|La Réunion
+GP|GLP|312|Guadeloupe
+MQ|MTQ|474|Martinique
+YT|MYT|175|Mayotte
+NC|NCL|540|Nouvelle-Calédonie
+PF|PYF|258|Polynésie française
+PM|SPM|666|Saint-Pierre-et-Miquelon
+WF|WLF|876|Wallis-et-Futuna
+MF|MAF|663|Saint-Martin
+BL|BLM|652|Saint-Barthélemy
+TF|ATF|260|Terres australes françaises
+GA|GAB|266|Gabon
+GM|GMB|270|Gambie
+GE|GEO|268|Géorgie
+GH|GHA|288|Ghana
+GR|GRC|300|Grèce
+GD|GRD|308|Grenade
+GT|GTM|320|Guatemala
+GN|GIN|324|Guinée
+GQ|GNQ|226|Guinée équatoriale
+GW|GNB|624|Guinée-Bissau
+GY|GUY|328|Guyana
+HT|HTI|332|Haïti
+HN|HND|340|Honduras
+HU|HUN|348|Hongrie
+IN|IND|356|Inde
+ID|IDN|360|Indonésie
+IQ|IRQ|368|Irak
+IR|IRN|364|Iran
+IE|IRL|372|Irlande
+IS|ISL|352|Islande
+IL|ISR|376|Israël
+IT|ITA|380|Italie
+JM|JAM|388|Jamaïque
+JP|JPN|392|Japon
+JO|JOR|400|Jordanie
+KZ|KAZ|398|Kazakhstan
+KE|KEN|404|Kenya
+KG|KGZ|417|Kirghizistan
+KI|KIR|296|Kiribati
+KW|KWT|414|Koweït
+LA|LAO|418|Laos
+LS|LSO|426|Lesotho
+LV|LVA|428|Lettonie
+LB|LBN|422|Liban
+LR|LBR|430|Liberia
+LY|LBY|434|Libye
+LI|LIE|438|Liechtenstein
+LT|LTU|440|Lituanie
+LU|LUX|442|Luxembourg
+MK|MKD|807|Macédoine du Nord
+MG|MDG|450|Madagascar
+MY|MYS|458|Malaisie
+MW|MWI|454|Malawi
+MV|MDV|462|Maldives
+ML|MLI|466|Mali
+MT|MLT|470|Malte
+MA|MAR|504|Maroc
+MH|MHL|584|Îles Marshall
+MU|MUS|480|Maurice
+MR|MRT|478|Mauritanie
+MX|MEX|484|Mexique
+FM|FSM|583|Micronésie
+MD|MDA|498|Moldavie
+MC|MCO|492|Monaco
+MN|MNG|496|Mongolie
+ME|MNE|499|Monténégro
+MZ|MOZ|508|Mozambique
+NA|NAM|516|Namibie
+NR|NRU|520|Nauru
+NP|NPL|524|Népal
+NI|NIC|558|Nicaragua
+NE|NER|562|Niger
+NG|NGA|566|Nigeria
+NO|NOR|578|Norvège
+NZ|NZL|554|Nouvelle-Zélande
+OM|OMN|512|Oman
+UG|UGA|800|Ouganda
+UZ|UZB|860|Ouzbékistan
+PK|PAK|586|Pakistan
+PW|PLW|585|Palaos
+PA|PAN|591|Panama
+PG|PNG|598|Papouasie-Nouvelle-Guinée
+PY|PRY|600|Paraguay
+NL|NLD|528|Pays-Bas
+PE|PER|604|Pérou
+PH|PHL|608|Philippines
+PL|POL|616|Pologne
+PT|PRT|620|Portugal
+QA|QAT|634|Qatar
+RO|ROU|642|Roumanie
+GB|GBR|826|Royaume-Uni
+RU|RUS|643|Russie
+RW|RWA|646|Rwanda
+KN|KNA|659|Saint-Christophe-et-Niévès
+SM|SMR|674|Saint-Marin
+VC|VCT|670|Saint-Vincent-et-les-Grenadines
+LC|LCA|662|Sainte-Lucie
+SB|SLB|090|Îles Salomon
+WS|WSM|882|Samoa
+ST|STP|678|Sao Tomé-et-Principe
+SN|SEN|686|Sénégal
+RS|SRB|688|Serbie
+SC|SYC|690|Seychelles
+SL|SLE|694|Sierra Leone
+SG|SGP|702|Singapour
+SK|SVK|703|Slovaquie
+SI|SVN|705|Slovénie
+SO|SOM|706|Somalie
+SD|SDN|729|Soudan
+SS|SSD|728|Soudan du Sud
+LK|LKA|144|Sri Lanka
+SE|SWE|752|Suède
+CH|CHE|756|Suisse
+SR|SUR|740|Suriname
+SY|SYR|760|Syrie
+TJ|TJK|762|Tadjikistan
+TZ|TZA|834|Tanzanie
+TD|TCD|148|Tchad
+CZ|CZE|203|Tchéquie
+TH|THA|764|Thaïlande
+TL|TLS|626|Timor oriental
+TG|TGO|768|Togo
+TO|TON|776|Tonga
+TT|TTO|780|Trinité-et-Tobago
+TN|TUN|788|Tunisie
+TM|TKM|795|Turkménistan
+TR|TUR|792|Turquie
+TV|TUV|798|Tuvalu
+UA|UKR|804|Ukraine
+UY|URY|858|Uruguay
+VU|VUT|548|Vanuatu
+VE|VEN|862|Venezuela
+VN|VNM|704|Viêt Nam
+YE|YEM|887|Yémen
+ZM|ZMB|894|Zambie
+ZW|ZWE|716|Zimbabwe
+VA|VAT|336|Vatican
+PS|PSE|275|Palestine
+XK|XKX|000|Kosovo`;
+
+  const LISTE = PAYS.trim().split('\n').map(l => {
+    const [a2, a3, num, nom] = l.trim().split('|');
+    return { a2, a3, num: Number(num) || null, nom };
+  }).sort((x, y) => x.nom.localeCompare(y.nom, 'fr'));
+
+  const $ = s => document.querySelector(s);
+  const fmt = n => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('fr-FR');
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const flagS = (c, w = 80) => `https://flagcdn.com/w${w}/${c.a2.toLowerCase()}.png`;
+  const hud = t => { $('#status').textContent = t; };
+
+  const S = { geoById: {}, cur: null, curD: null, det: {}, tok: 0, geo: null, base: null, s: 1,
+              exag: 10, rot: { x: 0.6, y: 0 }, dist: 16, drag: false, last: null, idle: 0, stats: null };
+
+  /* ---------- Scène three.js ---------- */
+  const canvas = $('#gl');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 3));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
+  // SSAO : les shaders requis sont chargés avant SSAOPass.
+  // Repli automatique sur le rendu standard si un navigateur bloque un script externe.
+  let composer = null, ssaoPass = null;
+  try {
+    if (THREE.EffectComposer && THREE.RenderPass && THREE.SSAOPass &&
+        THREE.SSAOShader && THREE.DepthLimitedBlurShader && THREE.CopyShader) {
+      composer = new THREE.EffectComposer(renderer);
+      composer.addPass(new THREE.RenderPass(scene, camera));
+      ssaoPass = new THREE.SSAOPass(scene, camera, 1, 1);
+      ssaoPass.kernelRadius = 6;
+      ssaoPass.minDistance = 0.001;
+      ssaoPass.maxDistance = 0.12;
+      composer.addPass(ssaoPass);
+    } else {
+      console.warn('SSAO indisponible : rendu standard utilisé.');
+    }
+  } catch (err) {
+    console.warn('Initialisation SSAO impossible :', err);
+    composer = null;
+    ssaoPass = null;
+  }
+  scene.add(new THREE.AmbientLight(0xffffff, 0.32));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.85); sun.position.set(-7, 14, 9);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = sun.shadow.camera.bottom = -12;
+  sun.shadow.camera.right = sun.shadow.camera.top = 12;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.radius = 5;
+  scene.add(sun);
+  const rim = new THREE.DirectionalLight(0x7dd3fc, 0.16); rim.position.set(-8, 4, -6); scene.add(rim);
+  const group = new THREE.Group(); scene.add(group);
+
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    renderer.setSize(r.width, r.height, false);
+    if (composer) composer.setSize(r.width, r.height);
+    camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize); resize();
+
+  /* ---------- Interactions : glisser, molette, pincement ---------- */
+  const ptrs = new Map(); let pinch = 0;
+  canvas.addEventListener('pointerdown', e => {
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 1) { S.drag = true; S.last = [e.clientX, e.clientY]; }
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); S.idle = 0;
+    if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch) S.dist = clamp(S.dist * (pinch / d), 5, 32);
+      pinch = d; S.drag = false; return;
+    }
+    if (S.drag) {
+      const dx = e.clientX - S.last[0], dy = e.clientY - S.last[1];
+      S.last = [e.clientX, e.clientY];
+      S.rot.y += dx * 0.008;
+      S.rot.x = clamp(S.rot.x + dy * 0.006, 0.15, 1.4);
+    }
+  });
+  const release = e => {
+    ptrs.delete(e.pointerId); pinch = 0;
+    S.drag = ptrs.size === 1;
+    if (S.drag) { const p = [...ptrs.values()][0]; S.last = [p.x, p.y]; }
+  };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault(); S.idle = 0;
+    S.dist = clamp(S.dist + e.deltaY * 0.01, 5, 32);
+  }, { passive: false });
+
+  /* ---------- Boucle d'animation ---------- */
+  function loop() {
+    S.idle++;
+    if (!S.drag && S.idle > 240) S.rot.y += 0.003;
+    group.rotation.set(S.rot.x, S.rot.y, 0);
+    camera.position.set(0, S.dist * 0.55, S.dist);
+    camera.lookAt(0, 0, 0);
+    if (composer) composer.render(); else renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  /* ---------- Géométrie et relief ---------- */
+  const lon2x = (lon, z) => (lon + 180) / 360 * 2 ** z * 256;
+  const lat2y = (lat, z) => (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z * 256;
+
+  function bbox(rings) {
+    const a = [1e9, 1e9, -1e9, -1e9];
+    for (const r of rings) for (const [x, y] of r) {
+      a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+      a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+    }
+    return a;
+  }
+
+  // Ray casting sur tous les anneaux (parité : gère les trous et les archipels)
+  function inside(x, y, rings) {
+    let c = false;
+    for (const r of rings) {
+      for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        const [xi, yi] = r[i], [xj, yj] = r[j];
+        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+      }
+    }
+    return c;
+  }
+
+  function elevAt(lon, lat, z, tiles) {
+    const px = lon2x(lon, z), py = lat2y(lat, z);
+    const tx = Math.floor(px / 256), ty = Math.floor(py / 256);
+    const d = tiles.get(tx + '/' + ty);
+    if (!d) return 0;
+    const i = (Math.floor(py - ty * 256) * 256 + Math.floor(px - tx * 256)) * 4;
+    return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768; // encodage Terrarium
+  }
+
+  function loadTiles(r, z) {
+    const tiles = new Map(), jobs = [];
+    for (let x = r.x0; x <= r.x1; x++) for (let y = r.y0; y <= r.y1; y++) {
+      jobs.push(new Promise(res => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          try {
+            const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+            const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+            tiles.set(x + '/' + y, g.getImageData(0, 0, 256, 256).data);
+            res(true);
+          } catch { res(false); }
+        };
+        img.onerror = () => res(false);
+        img.src = `${TILE(z)}${x}/${y}.png`;
+      }));
+    }
+    return Promise.all(jobs).then(ok => ok.every(Boolean) ? tiles : null);
+  }
+
+  const ramp = e => {
+    if (e <= STOPS[0][0]) return new THREE.Color(STOPS[0][1]);
+    for (let i = 1; i < STOPS.length; i++) {
+      if (e <= STOPS[i][0]) {
+        const [a, ca] = STOPS[i - 1], [b, cb] = STOPS[i];
+        return new THREE.Color(ca).lerp(new THREE.Color(cb), (e - a) / (b - a));
+      }
+    }
+    return new THREE.Color(STOPS[STOPS.length - 1][1]);
+  };
+
+  function applyHeights() {
+    if (!S.geo) return;
+    const p = S.geo.attributes.position.array, b = S.base, k = S.exag / 111000;
+    for (let i = 0; i < b.length; i++) p[i * 3 + 1] = b[i] * k;
+    S.geo.attributes.position.needsUpdate = true;
+    S.geo.computeVertexNormals();
+  }
+
+  function clearGroup() {
+    while (group.children.length) {
+      const o = group.children.pop();
+      o.geometry?.dispose(); o.material?.dispose();
+    }
+    S.geo = null; S.base = null;
+  }
+
+  // Anneaux du contour à afficher : pour la France et ses territoires, on ne garde
+  // que les anneaux dont le centre se trouve dans la boîte du territoire.
+  function getRings(c) {
+    const box = BOX[c.a3];
+    const f = S.geoById[box ? 250 : c.num];
+    if (!f) return null;
+    const all = f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates.flat();
+    if (!box) return all;
+    return all.filter(r => {
+      const [a, b, cc, d] = bbox([r]);
+      const x = (a + cc) / 2, y = (b + d) / 2;
+      return x >= box[0] && x <= box[1] && y >= box[2] && y <= box[3];
+    });
+  }
+
+  async function build(c) {
+    const my = ++S.tok;
+    clearGroup(); S.stats = null;
+    const rings = getRings(c);
+    if (!rings || !rings.length) {
+      hud("Pas de contour disponible pour ce territoire. Lia vous pardonne cette lacune géographique.");
+      renderInfo(c); return;
+    }
+    const [minX, minY, maxX, maxY] = bbox(rings);
+    const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cosM = Math.cos(cy * Math.PI / 180);
+    const spanU = Math.max((maxX - minX) * cosM, maxY - minY);
+    const s = 10 / spanU; S.s = s;
+
+    // Choix du zoom des tuiles d'altitude (on limite le nombre de téléchargements)
+    const tileRange = z => ({
+      x0: Math.floor(lon2x(minX, z) / 256), x1: Math.floor(lon2x(maxX, z) / 256),
+      y0: Math.floor(lat2y(maxY, z) / 256), y1: Math.floor(lat2y(minY, z) / 256)
+    });
+    const count = r => (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1);
+    let z = 10, r = tileRange(z);
+    while (count(r) > 120 && z > 3) { z--; r = tileRange(z); }
+
+    hud('Calcul du relief…');
+    const tiles = await loadTiles(r, z);
+    if (my !== S.tok) return;
+
+    const N = 220; // nœuds sur le côté le plus long du pays
+    const span = Math.max(maxX - minX, maxY - minY);
+    const nx = Math.max(2, Math.round(N * (maxX - minX) / span));
+    const ny = Math.max(2, Math.round(N * (maxY - minY) / span));
+    const W = nx + 1, H = ny + 1, total = W * H;
+    const pos = new Float32Array(total * 3), colA = new Float32Array(total * 3);
+    const base = new Float32Array(total);
+    let mx = -1e9, mn = 1e9;
+
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const k = j * W + i;
+      const lon = minX + (maxX - minX) * i / nx, lat = maxY - (maxY - minY) * j / ny;
+      const e = tiles ? elevAt(lon, lat, z, tiles) : 0;
+      pos[k * 3] = (lon - cx) * cosM * s;
+      pos[k * 3 + 2] = -(lat - cy) * s;
+      base[k] = Math.max(0, e);
+      const col = ramp(base[k]);
+      colA[k * 3] = col.r; colA[k * 3 + 1] = col.g; colA[k * 3 + 2] = col.b;
+      if (inside(lon, lat, rings)) { mx = Math.max(mx, e); mn = Math.min(mn, e); }
+    }
+
+    const idx = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const cl = minX + (maxX - minX) * (i + 0.5) / nx, ct = maxY - (maxY - minY) * (j + 0.5) / ny;
+      if (!inside(cl, ct, rings)) continue;
+      const a = j * W + i, b = a + 1, c2 = a + W, d = c2 + 1;
+      idx.push(a, c2, b, b, c2, d);
+    }
+
+    if (my !== S.tok) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colA, 3));
+    geo.setIndex(idx);
+    S.geo = geo; S.base = base;
+    applyHeights();
+
+    // Socle circulaire plus large que le pays, recevant son ombre portée.
+    const radius = Math.max(maxX - minX, maxY - minY) * s * 0.62;
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius, radius, 0.22, 96),
+      new THREE.MeshStandardMaterial({ color: 0x182338, roughness: 0.78, metalness: 0.12 })
+    );
+    pedestal.position.y = -0.13;
+    pedestal.receiveShadow = true;
+    group.add(pedestal);
+
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+    const country = new THREE.Mesh(geo, mat);
+    country.castShadow = true;
+    country.receiveShadow = true;
+    group.add(country);
+
+    // Repère lumineux placé aux coordonnées géographiques de la capitale.
+    const capitalLatLng = S.curD?.capitalInfo?.latlng;
+    if (capitalLatLng?.length >= 2 && capitalLatLng.every(Number.isFinite)) {
+      const [lat, lon] = capitalLatLng;
+      if (lon >= minX && lon <= maxX && lat >= minY && lat <= maxY) {
+        const x = (lon - cx) * cosM * s, z = -(lat - cy) * s;
+        const marker = new THREE.Mesh(
+          new THREE.SphereGeometry(0.13, 20, 14),
+          new THREE.MeshBasicMaterial({ color: 0xffd166 })
+        );
+        marker.position.set(x, 0.28, z);
+        group.add(marker);
+        const stem = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(x, 0.42, z), new THREE.Vector3(x, 2.05, z)
+          ]),
+          new THREE.LineDashedMaterial({ color: 0xffd166, dashSize: 0.18, gapSize: 0.11, linewidth: 2 })
+        );
+        stem.computeLineDistances();
+        group.add(stem);
+        const arrow = new THREE.Mesh(
+          new THREE.ConeGeometry(0.16, 0.42, 16),
+          new THREE.MeshBasicMaterial({ color: 0xffd166 })
+        );
+        arrow.position.set(x, 2.22, z);
+        group.add(arrow);
+        const halo = new THREE.Mesh(
+          new THREE.RingGeometry(0.18, 0.25, 32),
+          new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+        );
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.set(x, 0.025, z);
+        group.add(halo);
+      }
+    }
+
+    // Contour lumineux du pays
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.85 });
+    for (const ring of rings) {
+      const pts = ring.map(([x, y]) => new THREE.Vector3((x - cx) * cosM * s, 0.02, -(y - cy) * s));
+      group.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+    }
+
+    S.stats = mx > -1e8 ? { min: mn, max: mx } : null;
+    renderInfo(c);
+    if (!tiles) hud('Relief indisponible (réseau ou accès aux altitudes bloqué) : affichage plat.');
+    else if (!idx.length) hud('Pays trop petit pour le maillage : contour seul.');
+    else hud('Relief réel. Glissez pour tourner.');
+  }
+
+  /* ---------- Données détaillées (à la demande, mises en cache) ---------- */
+  // Source de secours : jeu de données public mledoze/countries, distribué par jsDelivr.
+  // Il évite de dépendre d'un seul endpoint REST Countries.
+  let fallbackCountriesPromise = null;
+  async function fetchFallbackCountry(code) {
+    if (!fallbackCountriesPromise) {
+      fallbackCountriesPromise = fetch('https://cdn.jsdelivr.net/gh/mledoze/countries@master/countries.json')
+        .then(r => { if (!r.ok) throw new Error(`Dataset pays HTTP ${r.status}`); return r.json(); })
+        .catch(err => { fallbackCountriesPromise = null; throw err; });
+    }
+    const all = await fallbackCountriesPromise;
+    const raw = all.find(x => String(x.cca3 || '').toUpperCase() === code.toUpperCase());
+    if (!raw) throw new Error(`Pays ${code} absent du jeu de données de secours`);
+    return {
+      name: raw.name || {}, capital: raw.capital || [], capitalInfo: raw.capitalInfo || {}, region: raw.region || '',
+      subregion: raw.subregion || '', area: raw.area, population: raw.population,
+      languages: raw.languages || {}, currencies: raw.currencies || {},
+      borders: raw.borders || [], timezones: raw.timezones || [],
+      continents: raw.continents || [], landlocked: raw.landlocked,
+      independent: raw.independent, unMember: raw.unMember,
+      car: raw.car || {}, startOfWeek: raw.startOfWeek || ''
+    };
+  }
+
+  function hasUsefulDetails(d) {
+    return !!(d && typeof d === 'object' && (
+      (Array.isArray(d.capital) && d.capital.length) ||
+      (d.currencies && Object.keys(d.currencies).length) ||
+      (d.languages && Object.keys(d.languages).length) ||
+      Number(d.population) > 0
+    ));
+  }
+
+  async function details(c) {
+    if (hasUsefulDetails(S.det[c.a3])) return S.det[c.a3];
+
+    const cacheKey = 'atlas:det:' + c.a3;
+    try {
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (hasUsefulDetails(parsed)) {
+          S.det[c.a3] = parsed;
+          return parsed;
+        }
+      }
+    } catch (e) { /* Cache facultatif : poursuivre avec le réseau. */ }
+
+    let firstError = null;
+    try {
+      const response = await fetch(DETAIL_URL(c.a3));
+      if (!response.ok) throw new Error(`REST Countries HTTP ${response.status}`);
+      const result = await response.json();
+      const d = Array.isArray(result) ? result[0] : result;
+      if (!hasUsefulDetails(d)) throw new Error('REST Countries a renvoyé une fiche vide ou incomplète');
+      S.det[c.a3] = d;
+      try { localStorage.setItem(cacheKey, JSON.stringify(d)); } catch (e) { /* stockage facultatif */ }
+      return d;
+    } catch (e) {
+      firstError = e;
+      console.warn(`Source principale indisponible pour ${c.a3}:`, e);
+    }
+
+    try {
+      const d = await fetchFallbackCountry(c.a3);
+      if (!hasUsefulDetails(d)) throw new Error('Fiche de secours sans données exploitables');
+      S.det[c.a3] = d;
+      try { localStorage.setItem(cacheKey, JSON.stringify(d)); } catch (e) { /* stockage facultatif */ }
+      return d;
+    } catch (fallbackError) {
+      console.error(`Impossible de charger les données de ${c.a3}.`, { primary: firstError, fallback: fallbackError });
+      hud(`Données du pays indisponibles (${c.a3}). Vérifiez la connexion Internet.`);
+      return null;
+    }
+  }
+
+  /* ---------- Interface ---------- */
+  function liaLine(c, d) {
+    const area = c.a3 === 'FRA' ? SUP_METRO_KM2 : d?.area;
+    if (!area) return "Lia : les données manquent. Je ne vais pas deviner à votre place, j'ai déjà assez de travail.";
+    const ratio = area / FRANCE_KM2;
+    if (ratio > 3) return `Lia : ${ratio.toFixed(1)} fois la France. Vous voyez grand, c'est presque touchant.`;
+    if (ratio < 0.1) return "Lia : minuscule, à peine une virgule sur la carte. Votre sens du détail vous honore.";
+    return "Lia : une taille honorable. Ne vous emballez pas, c'est la moyenne de vos connaissances géographiques.";
+  }
+
+  // Noms localisés : les API renvoient souvent les régions, langues et monnaies en anglais.
+  const REGION_FR = {
+    'Africa':'Afrique','Northern Africa':'Afrique du Nord','Western Africa':'Afrique de l’Ouest',
+    'Middle Africa':'Afrique centrale','Eastern Africa':'Afrique de l’Est','Southern Africa':'Afrique australe',
+    'Americas':'Amériques','North America':'Amérique du Nord','Central America':'Amérique centrale',
+    'South America':'Amérique du Sud','Caribbean':'Caraïbes',
+    'Asia':'Asie','Central Asia':'Asie centrale','Eastern Asia':'Asie de l’Est',
+    'South-Eastern Asia':'Asie du Sud-Est','Southern Asia':'Asie du Sud','Western Asia':'Asie de l’Ouest',
+    'Europe':'Europe','Eastern Europe':'Europe de l’Est','Northern Europe':'Europe du Nord',
+    'Southern Europe':'Europe du Sud','Western Europe':'Europe de l’Ouest',
+    'Oceania':'Océanie','Australia and New Zealand':'Australie et Nouvelle-Zélande',
+    'Melanesia':'Mélanésie','Micronesia':'Micronésie','Polynesia':'Polynésie'
+  };
+  const CONTINENT_FR = {'Africa':'Afrique','Antarctica':'Antarctique','Asia':'Asie','Europe':'Europe','North America':'Amérique du Nord','South America':'Amérique du Sud','Oceania':'Océanie'};
+  function intlName(type, code, fallback) {
+    try { return new Intl.DisplayNames(['fr'], { type }).of(code) || fallback || code; }
+    catch { return fallback || code; }
+  }
+
+  function renderInfo(c) {
+    const d = S.curD || {};
+    const metro = c.a3 === 'FRA';
+    const om = !!BOX[c.a3] && !metro;
+    const area = metro ? SUP_METRO_KM2 : (d.area || 0), pop = d.population || 0;
+    const dens = area ? pop / area : 0;
+    const langs = Object.entries(d.languages || {}).map(([code, name]) => intlName('language', code, name)).join(', ') || '—';
+    const curs = Object.entries(d.currencies || {}).map(([code, x]) => {
+      const name = intlName('currency', code, x.name);
+      return `${name}${x.symbol ? ' (' + x.symbol + ')' : ''}`;
+    }).join(', ') || '—';
+    const st = S.stats;
+    const relief = st ? `${fmt(Math.round(st.min))} à ${fmt(Math.round(st.max))} m` : '…';
+    const continents = (d.continents || []).map(x => CONTINENT_FR[x] || x).join(', ') || '—';
+    const borders = (d.borders || []).length ? (d.borders || []).map(code => LISTE.find(x => x.a3 === code)?.nom || code).join(', ') : 'Aucun (ou île / territoire isolé)';
+    const zones = (d.timezones || []).slice(0, 4).join(', ') + ((d.timezones || []).length > 4 ? '…' : '') || '—';
+    const statut = [
+      d.independent === true ? 'Indépendant' : d.independent === false ? 'Non indépendant' : null,
+      d.unMember === true ? 'Membre ONU' : d.unMember === false ? 'Hors ONU' : null,
+      d.landlocked === true ? 'Enclavé' : null
+    ].filter(Boolean).join(' · ') || '—';
+    const conduite = d.car?.side ? (d.car.side === 'right' ? 'À droite' : 'À gauche') : '—';
+    const semaine = d.startOfWeek ? (d.startOfWeek === 'monday' ? 'Lundi' : d.startOfWeek === 'sunday' ? 'Dimanche' : d.startOfWeek) : '—';
+    const region = d.subregion || d.region || '';
+    const sub = (om ? "Territoire d'outre-mer · " : '') + (metro ? 'Hexagone et Corse' : (REGION_FR[region] || REGION_FR[d.region] || region));
+    const offline = S.curD ? '' : '<p class="hint">Données détaillées indisponibles pour l\'instant.</p>';
+    $('#info').innerHTML = `
+      <img class="flag" src="${flagS(c, 320)}" alt="Drapeau de ${c.nom}">
+      <div class="txt">
+        <h2>${c.nom}</h2>
+        <div class="sub">${sub}</div>
+        <dl>
+          <dt>Capitale</dt><dd>${(d.capital || []).join(', ') || '—'}</dd>
+          <dt>${metro ? 'Population (France entière)' : 'Population'}</dt><dd>${fmt(pop)} hab.</dd>
+          <dt>${metro ? 'Superficie métropolitaine' : 'Superficie'}</dt><dd>${fmt(area)} km²</dd>
+          <dt>Densité</dt><dd>${fmt(Math.round(dens))} hab./km²</dd>
+          <dt>Continents</dt><dd>${continents}</dd>
+          <dt>Langues</dt><dd>${langs}</dd>
+          <dt>Monnaie</dt><dd>${curs}</dd>
+          <dt>Frontières</dt><dd title="${borders}">${borders}</dd>
+          <dt>Fuseaux</dt><dd title="${(d.timezones || []).join(', ')}">${zones}</dd>
+          <dt>Statut</dt><dd>${statut}</dd>
+          <dt>Conduite</dt><dd>${conduite}</dd>
+          <dt>Début de semaine</dt><dd>${semaine}</dd>
+          <dt>Altitudes</dt><dd>${relief}</dd>
+        </dl>
+        ${offline}
+        <p class="lia">${liaLine(c, S.curD)}</p>
+      </div>`;
+  }
+
+  function fillSelect() {
+    const sel = $('#pays');
+    sel.innerHTML = '';
+    const ph = document.createElement('option');
+    ph.value = ''; ph.textContent = `Choisir parmi ${LISTE.length} pays…`;
+    ph.disabled = true; ph.selected = true;
+    sel.appendChild(ph);
+    LISTE.forEach(c => {
+      const o = document.createElement('option');
+      o.value = c.a3; o.textContent = c.nom;
+      sel.appendChild(o);
+    });
+    sel.onchange = () => {
+      const c = LISTE.find(x => x.a3 === sel.value);
+      if (c) pick(c);
+    };
+  }
+
+  async function pick(c) {
+    S.cur = c; S.curD = null; S.stats = null;
+    $('#pays').value = c.a3;
+    renderInfo(c);
+    const d = await details(c);
+    if (S.cur !== c) return;
+    S.curD = d;
+    renderInfo(c);
+    await build(c);
+  }
+
+  $('#exag').addEventListener('input', e => {
+    S.exag = +e.target.value; $('#exv').textContent = '×' + S.exag; applyHeights();
+  });
+  $('#ao').addEventListener('input', e => {
+    const radius = +e.target.value;
+    if (ssaoPass) {
+      ssaoPass.enabled = radius > 0;
+      ssaoPass.kernelRadius = radius;
+    }
+    $('#aov').textContent = radius === 0 ? 'off' : '×' + radius;
+  });
+  if (!ssaoPass) {
+    $('#ao').disabled = true;
+    $('#aov').textContent = 'indisponible';
+  }
+
+  /* ---------- Démarrage ---------- */
+  async function init() {
+    fillSelect();
+    try {
+      const topo = await fetch(GEO_URL).then(r => r.json());
+      topojson.feature(topo, topo.objects.countries).features.forEach(f => { S.geoById[Number(f.id)] = f; });
+    } catch {
+      hud('Contours indisponibles : sans cartes, pas de relief. Lia soupire.');
+    }
+    pick(LISTE.find(c => c.a3 === 'FRA'));
+  }
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  init();
+})();
+</script>
+</body>
+</html>
