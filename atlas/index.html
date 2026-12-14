@@ -81,7 +81,7 @@ dd{margin:0;text-align:right;overflow:hidden;text-overflow:ellipsis}
 <script>
 (() => {
   const GEO_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json';
-  const DETAIL_URL = a3 => `https://restcountries.com/v3.1/alpha/${a3}?fields=name,capital,capitalInfo,region,subregion,area,population,languages,currencies,borders,timezones,continents,landlocked,independent,unMember,car,startOfWeek`;
+  const DETAIL_URL = a3 => `https://restcountries.com/v3.1/alpha/${a3}?fields=name,capital,capitalInfo,region,subregion,area,population,languages,currencies,borders,continents,landlocked,independent,unMember`;
   const TILE = z => `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/`;
   const FRANCE_KM2 = 643801;
   const SUP_METRO_KM2 = 543940;
@@ -372,7 +372,9 @@ XK|XKX|000|Kosovo`;
     if (composer) composer.setSize(r.width, r.height);
     camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
   }
-  addEventListener('resize', resize); resize();
+  addEventListener('resize', resize);
+  new ResizeObserver(resize).observe(canvas.parentElement);
+  resize();
 
   /* ---------- Interactions : glisser, molette, pincement ---------- */
   const ptrs = new Map(); let pinch = 0;
@@ -523,7 +525,7 @@ XK|XKX|000|Kosovo`;
     clearGroup(); S.stats = null;
     const rings = getRings(c);
     if (!rings || !rings.length) {
-      hud("Pas de contour disponible pour ce territoire. Lia vous pardonne cette lacune géographique.");
+      hud("Pas de contour disponible pour ce territoire. Aucun contour disponible pour ce territoire.");
       renderInfo(c); return;
     }
     const [minX, minY, maxX, maxY] = bbox(rings);
@@ -664,10 +666,9 @@ XK|XKX|000|Kosovo`;
       name: raw.name || {}, capital: raw.capital || [], capitalInfo: raw.capitalInfo || {}, region: raw.region || '',
       subregion: raw.subregion || '', area: raw.area, population: raw.population,
       languages: raw.languages || {}, currencies: raw.currencies || {},
-      borders: raw.borders || [], timezones: raw.timezones || [],
+      borders: raw.borders || [],
       continents: raw.continents || [], landlocked: raw.landlocked,
       independent: raw.independent, unMember: raw.unMember,
-      car: raw.car || {}, startOfWeek: raw.startOfWeek || ''
     };
   }
 
@@ -724,15 +725,6 @@ XK|XKX|000|Kosovo`;
   }
 
   /* ---------- Interface ---------- */
-  function liaLine(c, d) {
-    const area = c.a3 === 'FRA' ? SUP_METRO_KM2 : d?.area;
-    if (!area) return "Lia : les données manquent. Je ne vais pas deviner à votre place, j'ai déjà assez de travail.";
-    const ratio = area / FRANCE_KM2;
-    if (ratio > 3) return `Lia : ${ratio.toFixed(1)} fois la France. Vous voyez grand, c'est presque touchant.`;
-    if (ratio < 0.1) return "Lia : minuscule, à peine une virgule sur la carte. Votre sens du détail vous honore.";
-    return "Lia : une taille honorable. Ne vous emballez pas, c'est la moyenne de vos connaissances géographiques.";
-  }
-
   // Noms localisés : les API renvoient souvent les régions, langues et monnaies en anglais.
   const REGION_FR = {
     'Africa':'Afrique','Northern Africa':'Afrique du Nord','Western Africa':'Afrique de l’Ouest',
@@ -767,14 +759,11 @@ XK|XKX|000|Kosovo`;
     const relief = st ? `${fmt(Math.round(st.min))} à ${fmt(Math.round(st.max))} m` : '…';
     const continents = (d.continents || []).map(x => CONTINENT_FR[x] || x).join(', ') || '—';
     const borders = (d.borders || []).length ? (d.borders || []).map(code => LISTE.find(x => x.a3 === code)?.nom || code).join(', ') : 'Aucun (ou île / territoire isolé)';
-    const zones = (d.timezones || []).slice(0, 4).join(', ') + ((d.timezones || []).length > 4 ? '…' : '') || '—';
     const statut = [
       d.independent === true ? 'Indépendant' : d.independent === false ? 'Non indépendant' : null,
       d.unMember === true ? 'Membre ONU' : d.unMember === false ? 'Hors ONU' : null,
       d.landlocked === true ? 'Enclavé' : null
     ].filter(Boolean).join(' · ') || '—';
-    const conduite = d.car?.side ? (d.car.side === 'right' ? 'À droite' : 'À gauche') : '—';
-    const semaine = d.startOfWeek ? (d.startOfWeek === 'monday' ? 'Lundi' : d.startOfWeek === 'sunday' ? 'Dimanche' : d.startOfWeek) : '—';
     const region = d.subregion || d.region || '';
     const sub = (om ? "Territoire d'outre-mer · " : '') + (metro ? 'Hexagone et Corse' : (REGION_FR[region] || REGION_FR[d.region] || region));
     const offline = S.curD ? '' : '<p class="hint">Données détaillées indisponibles pour l\'instant.</p>';
@@ -792,14 +781,10 @@ XK|XKX|000|Kosovo`;
           <dt>Langues</dt><dd>${langs}</dd>
           <dt>Monnaie</dt><dd>${curs}</dd>
           <dt>Frontières</dt><dd title="${borders}">${borders}</dd>
-          <dt>Fuseaux</dt><dd title="${(d.timezones || []).join(', ')}">${zones}</dd>
           <dt>Statut</dt><dd>${statut}</dd>
-          <dt>Conduite</dt><dd>${conduite}</dd>
-          <dt>Début de semaine</dt><dd>${semaine}</dd>
           <dt>Altitudes</dt><dd>${relief}</dd>
         </dl>
         ${offline}
-        <p class="lia">${liaLine(c, S.curD)}</p>
       </div>`;
   }
 
@@ -855,7 +840,7 @@ XK|XKX|000|Kosovo`;
       const topo = await fetch(GEO_URL).then(r => r.json());
       topojson.feature(topo, topo.objects.countries).features.forEach(f => { S.geoById[Number(f.id)] = f; });
     } catch {
-      hud('Contours indisponibles : sans cartes, pas de relief. Lia soupire.');
+      hud('Contours indisponibles : les données cartographiques ne sont pas accessibles.');
     }
     pick(LISTE.find(c => c.a3 === 'FRA'));
   }
