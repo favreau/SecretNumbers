@@ -1,7 +1,7 @@
 {
   "name": "Ubiquitine — Protéines",
   "short_name": "Protéines",
-  "start_url": "./reference/",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f2eee4",
