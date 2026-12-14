@@ -1,7 +1,7 @@
 {
   "name": "Ubiquitine — Protéines",
   "short_name": "Protéines",
-  "start_url": "./ubiquitine-1UBQ.html",
+  "start_url": "./reference/",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f2eee4",

@@ -3,7 +3,7 @@
 Application pédagogique 3D sur la pérovskite (article EPFL).
 
 ## Fichiers
-- `perovskite-pwa.html` : l'application complète (HTML, CSS, JS, manifest généré à l'exécution).
+- `index.html` : l'application complète (HTML, CSS, JS, manifest généré à l'exécution).
 - `sw.js` : service worker pour le fonctionnement hors ligne.
 
 ## Lancer en local
@@ -11,11 +11,11 @@ Un service worker ne fonctionne qu'en HTTP(S). Il faut donc servir le dossier :
 
     python3 -m http.server 8000
 
-Puis ouvrir http://localhost:8000/perovskite-pwa.html
+Puis ouvrir http://localhost:8000/perovskite/
 
 ## Mettre en ligne
 Déposer les deux fichiers ensemble à la racine d'un hébergement HTTPS (GitHub Pages, Netlify, etc.).
-Le fichier `perovskite-pwa.html` doit être renommé `index.html` si tu veux que l'URL de base fonctionne directement.
+L’application est accessible à la racine du dossier via `index.html`.
 Pense à changer `CACHE` dans `sw.js` (ex. `perovskite-v2`) à chaque mise à jour pour forcer le rechargement.
 
 ## Notes

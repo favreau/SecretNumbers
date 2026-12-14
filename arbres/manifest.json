@@ -1,7 +1,7 @@
 {
   "name": "Lia · Arbres",
   "short_name": "Arbres",
-  "start_url": "./arbres.html",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#f4efe3",

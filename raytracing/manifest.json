@@ -1,7 +1,7 @@
 {
   "name": "Raytracing par Lia",
   "short_name": "Raytracing",
-  "start_url": "./Raytracing, par Lia.html",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0a0c12",
