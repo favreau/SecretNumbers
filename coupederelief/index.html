@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0b0e13">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="claude:search" content="Application de coupe de relief : à partir d'une position GPS ou d'un lieu, affiche un profil d'altitude 2D synchronisé avec une vue 3D interactive du terrain et un plan de coupe orientable.">
+<title>Coupe de relief</title>
+<style>
+:root{--bg:#0b0e13;--card:#141922;--card2:#1c2431;--txt:#e8ecf3;--mute:#7d8799;--acc:#f5b942;--line:rgba(255,255,255,.08);color-scheme:dark}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#eef1f5;--card:#fff;--card2:#f1f4f8;--txt:#18202c;--mute:#6b7689;--acc:#d9952b;--line:rgba(0,0,0,.08);color-scheme:light}}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:repeating-radial-gradient(circle at 18% 22%,transparent 0 26px,rgba(120,140,170,.07) 26px 27px),repeating-radial-gradient(circle at 82% 78%,transparent 0 38px,rgba(120,140,170,.06) 38px 39px),var(--bg);color:var(--txt);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 14px 34px -16px rgba(0,0,0,.6)}
+header{display:flex;flex-direction:column;gap:10px;padding:12px}
+.title{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.title h1{font-size:17px;font-weight:700;margin:0;letter-spacing:-.01em}
+#status{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row.presets{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.row.presets .btn{flex:none;white-space:nowrap;padding:7px 12px}
+input,select{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:7px 9px;font:inherit;min-width:0}
+input[type=number]{width:96px}
+.btn{background:var(--acc);color:#15110a;border:0;border-radius:999px;padding:8px 14px;font-weight:600;cursor:pointer}
+.btn.ghost{background:var(--card2);color:var(--txt);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#view3d{flex:1;min-height:240px;position:relative;touch-action:none;overflow:hidden;border-radius:16px}
+#view3d canvas{display:block;width:100%;height:100%}
+#profile{display:block;width:100%;height:130px;border-radius:16px}
+.prow{display:flex;gap:10px;align-items:stretch}
+.prow #profile{flex:1;min-width:0}
+#globe{flex:none;width:130px;height:130px;border-radius:16px;display:block}
+.ctrl{display:grid;grid-template-columns:auto 1fr auto;gap:6px 12px;align-items:center;padding:12px 14px}
+.ctrl label{color:var(--mute);font-size:13px}
+.ctrl output{font-variant-numeric:tabular-nums;min-width:64px;text-align:right;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--acc)}
+</style>
+</head>
+<body>
+<header class="card">
+  <div class="title"><h1>Coupe de relief</h1><span id="status">Initialisation…</span></div>
+  <div class="row presets">
+    <button id="gps" class="btn ghost">Ma position</button>
+    <select id="mtn" aria-label="Autres sommets">
+      <option value="">Autres sommets…</option>
+      <option value="-32.6532,-70.0109">Aconcagua</option>
+      <option value="28.5960,83.8203">Annapurna</option>
+      <option value="39.7018,44.2987">Ararat</option>
+      <option value="45.9764,7.6586">Cervin</option>
+      <option value="-1.4693,-78.8169">Chimborazo</option>
+      <option value="28.0942,86.6608">Cho Oyu</option>
+      <option value="35.9516,52.1101">Damavand</option>
+      <option value="63.0692,-151.0070">Denali</option>
+      <option value="28.6966,83.4932">Dhaulagiri</option>
+      <option value="43.3499,42.4453">Elbrus</option>
+      <option value="-49.2710,-73.0410">Fitz Roy</option>
+      <option value="35.7247,76.6996">Gasherbrum I</option>
+      <option value="47.0742,12.6945">Grossglockner</option>
+      <option value="-9.1219,-77.6069">Huascarán</option>
+      <option value="27.7025,88.1475">Kangchenjunga</option>
+      <option value="-3.0674,37.3556">Kilimanjaro</option>
+      <option value="-36.4560,148.2634">Kosciuszko</option>
+      <option value="27.8895,87.0890">Makalu</option>
+      <option value="28.5497,84.5597">Manaslu</option>
+      <option value="-43.5950,170.1420">Mont Cook</option>
+      <option value="35.3606,138.7274">Mont Fuji</option>
+      <option value="-0.1521,37.3084">Mont Kenya</option>
+      <option value="60.5672,-140.4055">Mont Logan</option>
+      <option value="42.6730,0.0326">Mont Perdu</option>
+      <option value="46.8523,-121.7603">Mont Rainier</option>
+      <option value="35.2375,74.5892">Nanga Parbat</option>
+      <option value="-26.7747,-68.5414">Ojos del Salado</option>
+      <option value="40.0857,22.3583">Olympe</option>
+      <option value="-4.0716,137.1795">Puncak Jaya</option>
+      <option value="28.3528,85.7794">Shishapangma</option>
+      <option value="31.0597,-7.9158">Toubkal</option>
+      <option value="46.3783,13.8367">Triglav</option>
+      <option value="-78.5254,-85.6170">Vinson</option>
+    </select>
+    <button class="btn ghost preset" data-ll="27.9881,86.9250">Everest</button>
+    <button class="btn ghost preset" data-ll="35.8825,76.5133">K2</button>
+    <button class="btn ghost preset" data-ll="45.8326,6.8652">Mont Blanc</button>
+  </div>
+  <div class="row">
+    <input id="lat" type="number" step="0.0001" value="45.8326" aria-label="Latitude">
+    <input id="lon" type="number" step="0.0001" value="6.8652" aria-label="Longitude">
+    <button id="go" class="btn">Go!</button>
+  </div>
+</header>
+
+<div id="view3d" class="card" aria-label="Vue 3D du terrain"></div>
+<div class="prow"><canvas id="profile" class="card" aria-label="Profil d'altitude"></canvas><canvas id="globe" class="card" aria-label="Position sur la Terre"></canvas></div>
+
+<div class="card ctrl">
+  <label for="cut">Plan de coupe</label>
+  <input id="cut" type="range" min="-1" max="1" step="0.01" value="0">
+  <output id="cutval">0.0 km</output>
+  <label for="rot">Rotation</label>
+  <input id="rot" type="range" min="0" max="359" step="1" value="90">
+  <output id="rotval">90°</output>
+  <label for="shd">Ombres</label><input id="shd" type="checkbox" style="justify-self:start"><span></span>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const S=20,N=400,VE=2,K=111.32,cell=S/(N-1),LEN=14,TZ=13;
+const $=id=>document.getElementById(id);
+const latI=$('lat'),lonI=$('lon'),rotI=$('rot'),cutI=$('cut'),st=$('status');
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+let elev=new Float32Array(N*N),job=0,lastProf=null,srcName='';
+const tileCache=new Map();
+
+/* ---------- 3D ---------- */
+const host=$('view3d');
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+renderer.localClippingEnabled=true;
+
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+host.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x0f141c);
+const cam=new THREE.PerspectiveCamera(45,1,0.01,300);
+scene.add(new THREE.AmbientLight(0xffffff,0.55));
+const sun=new THREE.DirectionalLight(0xffffff,0.8);sun.position.set(-8,14,6);scene.add(sun);
+const cutPlane=new THREE.Plane(new THREE.Vector3(0,0,-1),0);
+const terrainMat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,clippingPlanes:[cutPlane]});
+const lineMat=new THREE.LineBasicMaterial({color:0xff5a5a});
+const planeMesh=new THREE.Mesh(new THREE.PlaneGeometry(S,24),new THREE.MeshBasicMaterial({color:0xf5b942,transparent:true,opacity:0.16,side:THREE.DoubleSide,depthWrite:false}));
+scene.add(planeMesh);
+const socle=new THREE.Mesh(new THREE.CylinderGeometry(21.75,21.75,0.5,96),new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));
+socle.position.y=-0.25;scene.add(socle);
+{const sg=socle.geometry,n=sg.attributes.position.count,cols=new Float32Array(n*3),c0=new THREE.Color(0x2a3142);for(let v=0;v<n;v++){cols[3*v]=c0.r;cols[3*v+1]=c0.g;cols[3*v+2]=c0.b;}sg.setAttribute('color',new THREE.BufferAttribute(cols,3));socle.userData.base=cols.slice();}
+
+
+const Z=new THREE.Vector3(0,0,1);
+let mesh=null,line=null,th=0.7,ph=1.0,rad=22;
+const tgt=new THREE.Vector3(0,1,0);
+
+function camUpdate(){
+  ph=clamp(ph,0.12,1.5);rad=clamp(rad,5,60);
+  cam.position.set(tgt.x+rad*Math.sin(ph)*Math.sin(th),tgt.y+rad*Math.cos(ph),tgt.z+rad*Math.sin(ph)*Math.cos(th));
+  cam.lookAt(tgt);
+}
+function resize3d(){
+  const w=host.clientWidth||300,h=host.clientHeight||300;
+  renderer.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();
+}
+let dirty=true;
+function loop(){if(dirty){dirty=false;camUpdate();renderer.render(scene,cam);}requestAnimationFrame(loop);}
+
+const RS=[[0,0x2e6b3e],[0.1,0x6f9a48],[0.3,0x9db353],[0.5,0xd2b06a],[0.7,0x8c6a4b],[0.85,0xc8c4bb],[1,0xf7f7f7]].map(([p,c])=>[p,new THREE.Color(c)]);
+function ramp(t){
+  for(let k=0;k<RS.length-1;k++){
+    const [a,ca]=RS[k],[b,cb]=RS[k+1];
+    if(t<=b)return ca.clone().lerp(cb,(t-a)/(b-a||1));
+  }
+  return RS[RS.length-1][1];
+}
+function buildMesh(){
+  const B=-0.5,T=N*N,P=new Float32Array(2*T*3),C=new Float32Array(2*T*3);
+  let lo=Infinity,hi=-Infinity;
+  for(const h of elev){lo=Math.min(lo,h);hi=Math.max(hi,h);}
+  const LUT=Array.from({length:256},(_,k)=>ramp(k/255));
+  const dark=new THREE.Color(0x3a3f4f);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const k=j*N+i,x=-S/2+i*cell,y=-S/2+j*cell,h=elev[k];
+    P.set([x,h/1000*VE,-y],3*k);
+    const c=LUT[Math.round(clamp(h/5000,0,1)*255)];C.set([c.r,c.g,c.b],3*k);
+    P.set([x,B,-y],3*(T+k));C.set([dark.r,dark.g,dark.b],3*(T+k));
+  }
+  const I=[];
+  for(let j=0;j<N-1;j++)for(let i=0;i<N-1;i++){
+    const a=j*N+i,c=a+N,A=T+a,Cc=T+c;
+    I.push(a,c,a+1,a+1,c,c+1);
+    I.push(A,A+1,Cc,A+1,Cc+1,Cc);
+  }
+  const wall=(p,q)=>I.push(p,T+p,q,q,T+p,T+q);
+  for(let i=0;i<N-1;i++){wall(i,i+1);wall((N-1)*N+i,(N-1)*N+i+1);}
+  for(let j=0;j<N-1;j++){wall(j*N,(j+1)*N);wall(j*N+N-1,(j+1)*N+N-1);}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(P,3));
+  g.setAttribute('color',new THREE.BufferAttribute(C,3));
+  g.setIndex(I);g.computeVertexNormals();
+  if(mesh){scene.remove(mesh);mesh.geometry.dispose();}
+  mesh=new THREE.Mesh(g,terrainMat);scene.add(mesh);baseCol=C.slice(0,T*3);shade=null;if(shadowsOn)computeShade();applyShade();
+  tgt.y=(hi/1000*VE)/2;
+}
+function buildMeshOld(){
+  const P=new Float32Array(N*N*3),C=new Float32Array(N*N*3);
+  let lo=Infinity,hi=-Infinity;
+  for(const h of elev){lo=Math.min(lo,h);hi=Math.max(hi,h);}
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const k=j*N+i,x=-S/2+i*cell,y=-S/2+j*cell,h=elev[k];
+    P.set([x,h/1000*VE,-y],3*k);
+    const c=ramp((h-lo)/((hi-lo)||1));C.set([c.r,c.g,c.b],3*k);
+  }
+  const I=[];
+  for(let j=0;j<N-1;j++)for(let i=0;i<N-1;i++){const a=j*N+i,c=a+N;I.push(a,c,a+1,a+1,c,c+1);}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(P,3));
+  g.setAttribute('color',new THREE.BufferAttribute(C,3));
+  g.setIndex(I);g.computeVertexNormals();
+  if(mesh){scene.remove(mesh);mesh.geometry.dispose();}
+  mesh=new THREE.Mesh(g,terrainMat);mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);
+  tgt.y=(hi/1000*VE)/2;
+}
+
+/* ---------- altitude : tuiles Terrarium ---------- */
+function lonLatToPx(la,lo){
+  const s=256*Math.pow(2,TZ),r=la*Math.PI/180;
+  return [(lo+180)/360*s,(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*s];
+}
+function loadTile(x,y){
+  const key=x+'/'+y;
+  if(tileCache.has(key))return tileCache.get(key);
+  const p=new Promise((res,rej)=>{
+    const img=new Image();img.crossOrigin='anonymous';
+    img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.drawImage(img,0,0);try{res(g.getImageData(0,0,256,256).data);}catch(e){rej(e);}};
+    img.onerror=()=>rej(new Error('tuile'));
+    img.src=`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${TZ}/${x}/${y}.png`;
+  });
+  tileCache.set(key,p);return p;
+}
+async function fetchElev(LA,LO){
+  const pts=LA.map((la,k)=>lonLatToPx(la,LO[k]));
+  const keys=[...new Set(pts.map(([px,py])=>Math.floor(px/256)+'/'+Math.floor(py/256)))];
+  const tiles=new Map();
+  await Promise.race([
+    Promise.all(keys.map(async k=>{const [x,y]=k.split('/').map(Number);tiles.set(k,await loadTile(x,y));})),
+    new Promise((_,rej)=>setTimeout(()=>rej(new Error('délai')),15000))
+  ]);
+  return pts.map(([px,py])=>{
+    const d=tiles.get(Math.floor(px/256)+'/'+Math.floor(py/256));
+    const i=((Math.floor(py)%256)*256+Math.floor(px)%256)*4;
+    return d[i]*256+d[i+1]+d[i+2]/256-32768;
+  });
+}
+function synth(la,lo){
+  const sd=Math.abs(Math.sin(la*12.9898+lo*78.233))*10,a=[];
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const x=-S/2+i*cell,y=-S/2+j*cell;
+    a.push(Math.max(0,600+1500*Math.max(0,Math.sin(0.35*x+sd)*Math.cos(0.27*y-sd*0.7))+450*Math.abs(Math.sin(0.9*x+0.6*y+sd))+300*Math.sin(2.1*x)*Math.sin(1.7*y)));
+  }
+  return a;
+}
+function samp(x,y){
+  const gx=clamp((x+S/2)/cell,0,N-1),gy=clamp((y+S/2)/cell,0,N-1);
+  const i=Math.min(Math.floor(gx),N-2),j=Math.min(Math.floor(gy),N-2),fx=gx-i,fy=gy-j;
+  const e=(a,b)=>elev[b*N+a];
+  return (e(i,j)*(1-fx)+e(i+1,j)*fx)*(1-fy)+(e(i,j+1)*(1-fx)+e(i+1,j+1)*fx)*fy;
+}
+
+async function compute(){
+  const my=++job;
+  const la=parseFloat(latI.value),lo=parseFloat(lonI.value);
+  if(!isFinite(la)||!isFinite(lo)){st.textContent='Coordonnées invalides.';return;}
+  drawGlobe(la,lo);
+  const cl=Math.cos(la*Math.PI/180),LA=[],LO=[];
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    LA.push(la+(-S/2+j*cell)/K);
+    LO.push(lo+(-S/2+i*cell)/(K*cl));
+  }
+  st.textContent='Chargement du relief…';
+  let h;
+  try{h=await fetchElev(LA,LO);srcName='tuiles Terrarium (AWS)';}
+  catch(e){h=synth(la,lo);srcName='relief synthétique (API injoignable)';}
+  if(my!==job)return;
+  elev=Float32Array.from(h,v=>Number.isFinite(v)?v:0);
+  buildMesh();
+  updateCut();
+}
+
+/* ---------- globe ---------- */
+const gc=$('globe'),gctx=gc.getContext('2d');
+const COAST=[
+[[-168,66],[-162,70],[-156,71],[-141,70],[-128,70],[-115,68],[-100,68],[-95,68],[-85,70],[-80,63],[-94,59],[-92,57],[-82,55],[-78,52],[-79,58],[-77,62],[-70,60],[-64,60],[-60,55],[-56,52],[-66,45],[-70,42],[-76,38],[-81,31],[-80,26],[-82,27],[-84,30],[-89,30],[-94,29],[-97,26],[-97,22],[-92,19],[-90,21],[-87,21],[-88,16],[-84,15],[-83,10],[-79,9],[-77,8],[-80,7],[-84,9],[-87,13],[-92,14],[-96,16],[-105,20],[-110,23],[-114,30],[-117,33],[-121,35],[-124,40],[-124,46],[-124,49],[-130,55],[-135,58],[-142,60],[-150,60],[-156,58],[-163,55],[-158,58],[-165,61],[-166,64]],
+[[-73,78],[-60,82],[-30,83],[-20,80],[-20,72],[-25,68],[-40,65],[-44,60],[-50,64],[-54,68],[-58,75],[-66,76]],
+[[-80,9],[-72,12],[-62,11],[-52,5],[-50,0],[-44,-2],[-35,-6],[-39,-14],[-41,-22],[-48,-26],[-53,-34],[-58,-38],[-62,-40],[-65,-45],[-68,-50],[-70,-55],[-74,-50],[-74,-40],[-72,-30],[-70,-18],[-76,-14],[-81,-5],[-80,0],[-80,7]],
+[[-9,37],[-9,43],[-2,44],[-1,46],[-4,48],[2,51],[5,53],[8,54],[9,57],[11,55],[14,54],[20,55],[22,58],[24,60],[22,61],[30,60],[23,65],[25,66],[18,63],[17,60],[10,59],[6,58],[5,62],[12,66],[17,69],[25,71],[40,67],[44,68],[60,69],[70,73],[80,73],[100,77],[112,74],[130,72],[140,72],[160,70],[180,69],[180,65],[178,62],[163,60],[160,54],[156,51],[156,57],[150,59],[140,54],[141,48],[135,43],[130,42],[129,35],[126,35],[126,38],[122,40],[120,38],[122,31],[120,24],[114,22],[108,21],[106,18],[109,12],[105,9],[100,13],[100,8],[104,1],[101,3],[98,8],[98,16],[94,17],[92,22],[88,22],[80,15],[77,8],[73,17],[70,22],[66,25],[57,25],[56,27],[49,30],[48,29],[51,25],[56,24],[59,22],[52,16],[43,13],[39,21],[35,28],[34,31],[36,36],[30,36],[26,40],[23,38],[21,40],[19,42],[14,45],[12,44],[16,41],[18,40],[16,38],[12,42],[9,44],[3,43],[0,39],[-2,37],[-5,36]],
+[[-17,21],[-16,28],[-10,30],[-6,36],[10,37],[11,33],[20,31],[32,31],[34,28],[38,20],[43,12],[51,12],[48,6],[40,-3],[40,-15],[35,-24],[32,-29],[27,-34],[19,-35],[15,-27],[12,-17],[13,-7],[9,-1],[9,4],[5,6],[-2,5],[-8,4],[-13,8],[-17,14]],
+[[114,-22],[114,-34],[118,-35],[131,-31],[138,-35],[146,-39],[150,-37],[153,-28],[146,-19],[142,-11],[136,-12],[130,-12],[122,-17]],
+[[-5,50],[1,51],[2,53],[-3,56],[-2,58],[-5,58],[-6,56],[-5,54],[-3,53],[-5,52]],
+[[-180,-70],[-150,-70],[-120,-70],[-90,-70],[-60,-70],[-30,-70],[0,-70],[30,-70],[60,-70],[90,-70],[120,-70],[150,-70],[180,-70],[180,-90],[-180,-90]]
+];
+function drawGlobe(la,lo){
+  const dpr=devicePixelRatio||1,W=gc.clientWidth||130,H=gc.clientHeight||130;
+  gc.width=W*dpr;gc.height=H*dpr;gctx.setTransform(dpr,0,0,dpr,0,0);
+  const cx=W/2,cy=H/2,R=Math.min(W,H)/2-8;
+  const p0=la*Math.PI/180,l0=lo*Math.PI/180;
+  const proj=(p,l)=>({
+    x:cx+R*Math.cos(p)*Math.sin(l-l0),
+    y:cy-R*(Math.cos(p0)*Math.sin(p)-Math.sin(p0)*Math.cos(p)*Math.cos(l-l0)),
+    v:Math.sin(p0)*Math.sin(p)+Math.cos(p0)*Math.cos(p)*Math.cos(l-l0)
+  });
+  gctx.clearRect(0,0,W,H);
+  const g=gctx.createRadialGradient(cx-R*0.35,cy-R*0.35,R*0.1,cx,cy,R);
+  g.addColorStop(0,'#2b4a6b');g.addColorStop(1,'#0f2238');
+  gctx.beginPath();gctx.arc(cx,cy,R,0,Math.PI*2);gctx.fillStyle=g;gctx.fill();
+  gctx.strokeStyle='rgba(180,200,225,.22)';gctx.lineWidth=1;
+  const seg=pts=>{gctx.beginPath();let on=false;for(const q of pts){if(q.v>0){on?gctx.lineTo(q.x,q.y):gctx.moveTo(q.x,q.y);on=true;}else on=false;}gctx.stroke();};
+  for(let d=-60;d<=60;d+=30){const p=d*Math.PI/180,pts=[];for(let l=-Math.PI;l<=Math.PI;l+=0.05)pts.push(proj(p,l0+l));seg(pts);}
+  for(let d=-180;d<180;d+=30){const l=d*Math.PI/180,pts=[];for(let p=-Math.PI/2;p<=Math.PI/2;p+=0.05)pts.push(proj(p,l));seg(pts);}
+  gctx.strokeStyle='rgba(140,210,160,.85)';gctx.lineWidth=1;
+  for(const poly of COAST){const pts=poly.map(([x2,y2])=>proj(y2*Math.PI/180,x2*Math.PI/180));pts.push(pts[0]);seg(pts);}
+  gctx.beginPath();gctx.arc(cx,cy,R,0,Math.PI*2);gctx.strokeStyle='rgba(245,185,66,.5)';gctx.lineWidth=1.5;gctx.stroke();
+  gctx.beginPath();gctx.arc(cx,cy,4,0,Math.PI*2);gctx.fillStyle='#f5b942';gctx.fill();
+  gctx.beginPath();gctx.arc(cx,cy,9,0,Math.PI*2);gctx.strokeStyle='rgba(245,185,66,.5)';gctx.stroke();
+}
+
+/* ---------- coupe ---------- */
+function updateCut(){
+  const A=clamp(+rotI.value||0,0,359)*Math.PI/180,sA=Math.sin(A),cA=Math.cos(A);
+  const t=parseFloat(cutI.value)*10;
+  $('cutval').textContent=(t>=0?'+':'')+t.toFixed(1)+' km';
+  $('rotval').textContent=rotI.value+'°';
+
+  const M=1000,prof=[],pos=[];
+  for(let m=0;m<M;m++){
+    const s=-LEN/2+m*LEN/(M-1);
+    const x=s*sA+t*cA,y=s*cA-t*sA;
+    const h=samp(x,y);
+    prof.push({d:s+LEN/2,h});
+    const tn=t-0.01;
+    pos.push(s*sA+tn*cA,h/1000*VE+0.05,-(s*cA-tn*sA));
+  }
+  if(line){scene.remove(line);line.geometry.dispose();}
+  const lg=new THREE.BufferGeometry();
+  lg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  line=new THREE.Line(lg,lineMat);scene.add(line);
+
+  cutPlane.normal.set(-cA,0,-sA);cutPlane.constant=t;
+  planeMesh.position.set(cA*t,12,sA*t);
+  planeMesh.quaternion.setFromUnitVectors(Z,new THREE.Vector3(cA,0,sA));
+
+  lastProf=prof;drawProfile();dirty=true;
+
+  let dp=0,dm=0;
+  for(let k=1;k<M;k++){const df=prof[k].h-prof[k-1].h;if(df>0)dp+=df;else dm-=df;}
+  st.textContent=`Rotation ${rotI.value}° · ${LEN} km · D+ ${Math.round(dp)} m · D− ${Math.round(dm)} m · ${srcName}`;
+}
+
+/* ---------- profil 2D ---------- */
+const pc=$('profile'),pctx=pc.getContext('2d');
+function drawProfile(){
+  if(!lastProf)return;
+  const dpr=devicePixelRatio||1,W=pc.clientWidth,H=pc.clientHeight;
+  pc.width=W*dpr;pc.height=H*dpr;pctx.setTransform(dpr,0,0,dpr,0,0);
+  const P={l:52,r:16,t:12,b:24};
+  const hs=lastProf.map(p=>p.h),lo=Math.min(...hs),hi=Math.max(...hs),span=(hi-lo)||1;
+  const X=d=>P.l+d/LEN*(W-P.l-P.r),Y=h=>P.t+(1-(h-lo)/span)*(H-P.t-P.b);
+  pctx.clearRect(0,0,W,H);
+  pctx.strokeStyle='rgba(125,135,153,.22)';pctx.lineWidth=1;
+  for(let k=1;k<4;k++){const yy=P.t+k*(H-P.t-P.b)/4;pctx.beginPath();pctx.moveTo(P.l,yy);pctx.lineTo(W-P.r,yy);pctx.stroke();}
+  const g=pctx.createLinearGradient(0,P.t,0,H-P.b);
+  g.addColorStop(0,'rgba(245,185,66,.45)');g.addColorStop(1,'rgba(245,185,66,.03)');
+  pctx.beginPath();pctx.moveTo(X(0),Y(lo));
+  lastProf.forEach(p=>pctx.lineTo(X(p.d),Y(p.h)));
+  pctx.lineTo(X(LEN),Y(lo));pctx.closePath();
+  pctx.fillStyle=g;pctx.fill();
+  pctx.beginPath();
+  lastProf.forEach((p,k)=>k?pctx.lineTo(X(p.d),Y(p.h)):pctx.moveTo(X(p.d),Y(p.h)));
+  pctx.strokeStyle='#f5b942';pctx.lineWidth=2;pctx.stroke();
+  pctx.fillStyle='#7d8799';pctx.font='11px system-ui';
+  pctx.fillText(Math.round(hi)+' m',6,P.t+10);
+  pctx.fillText(Math.round(lo)+' m',6,H-P.b);
+  pctx.fillText('0 km',P.l,H-7);
+  pctx.fillText(LEN+' km',W-P.r-40,H-7);
+}
+
+/* ---------- contrôle 3D ---------- */
+const ptr=new Map();let pd=0;
+host.addEventListener('pointerdown',e=>{ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});host.setPointerCapture(e.pointerId);});
+host.addEventListener('pointermove',e=>{
+  if(!ptr.has(e.pointerId))return;
+  const p=ptr.get(e.pointerId),dx=e.clientX-p.x,dy=e.clientY-p.y;
+  p.x=e.clientX;p.y=e.clientY;dirty=true;
+  if(ptr.size===1){th-=dx*0.008;ph-=dy*0.008;}
+  else if(ptr.size===2){
+    const [a,b]=[...ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(pd)rad*=pd/d;pd=d;
+  }
+});
+const up=e=>{ptr.delete(e.pointerId);pd=0;};
+host.addEventListener('pointerup',up);host.addEventListener('pointercancel',up);
+host.addEventListener('wheel',e=>{e.preventDefault();rad*=e.deltaY>0?1.1:0.9;dirty=true;},{passive:false});
+
+/* ---------- interface ---------- */
+$('gps').onclick=()=>navigator.geolocation.getCurrentPosition(
+  p=>{latI.value=p.coords.latitude.toFixed(5);lonI.value=p.coords.longitude.toFixed(5);compute();},
+  ()=>{st.textContent='Position refusée ou indisponible.';},
+  {enableHighAccuracy:true,timeout:10000});
+document.querySelectorAll('.preset').forEach(b=>b.onclick=()=>{const [a,o]=b.dataset.ll.split(',');latI.value=a;lonI.value=o;compute();});
+$('go').onclick=compute;
+$('mtn').onchange=e=>{if(!e.target.value)return;const [a,o]=e.target.value.split(',');latI.value=a;lonI.value=o;compute();};
+cutI.oninput=updateCut;
+rotI.oninput=updateCut;
+let shadowsOn=false,shade=null,baseCol=null;
+/* Ombres : lancer de rayons vers le soleil sur la grille, résultat stocké dans les couleurs des sommets (pas de carte d'ombre) */
+function rayShade(x,y,h0,L){
+  for(let s=0.05;s<12;s+=0.08){
+    const xs=x+L.x*s,ys=y-L.z*s;
+    if(Math.abs(xs)>S/2||Math.abs(ys)>S/2)continue;
+    if(samp(xs,ys)/1000*VE>h0+L.y*s)return 0.5;
+  }
+  return 1;
+}
+function computeShade(){
+  const L=sun.position.clone().normalize();
+  shade=new Float32Array(N*N);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++)shade[j*N+i]=rayShade(-S/2+i*cell,-S/2+j*cell,elev[j*N+i]/1000*VE,L);
+  const pos=socle.geometry.attributes.position,n=pos.count,ss=new Float32Array(n);
+  for(let v=0;v<n;v++)ss[v]=rayShade(pos.getX(v),-pos.getZ(v),0,L);
+  socle.userData.shade=ss;
+}
+function applyShade(){
+  if(!mesh||!baseCol)return;
+  const arr=mesh.geometry.attributes.color.array;
+  for(let k=0;k<N*N;k++){
+    const f=shadowsOn&&shade?shade[k]:1;
+    arr[3*k]=baseCol[3*k]*f;arr[3*k+1]=baseCol[3*k+1]*f;arr[3*k+2]=baseCol[3*k+2]*f;
+  }
+  mesh.geometry.attributes.color.needsUpdate=true;
+  const sa=socle.geometry.attributes.color.array,sb=socle.userData.base,ss=socle.userData.shade;
+  if(sb){for(let v=0;v<sb.length/3;v++){const f=shadowsOn&&ss?ss[v]:1;sa[3*v]=sb[3*v]*f;sa[3*v+1]=sb[3*v+1]*f;sa[3*v+2]=sb[3*v+2]*f;}socle.geometry.attributes.color.needsUpdate=true;}
+  dirty=true;
+}
+function setShadows(on){shadowsOn=on;if(on&&!shade)computeShade();applyShade();}
+$('shd').onchange=e=>setShadows(e.target.checked);
+window.addEventListener('resize',()=>{resize3d();drawProfile();dirty=true;});
+
+resize3d();loop();compute();
+</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
+</body>
+</html>

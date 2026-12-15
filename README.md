@@ -20,6 +20,7 @@ Mini-jeux et expériences HTML standalone, déployés sur **GitHub Pages à chaq
 | Les gardiens de l’ADN (biologie) | `/gardiensadn/` |
 | Mode H de la fusion (tokamak) | `/transition-L-H-tokamak/` |
 | Pérovskite (énergie) | `/perovskite/` |
+| Coupe de relief (géographie) | `/coupederelief/` |
 
 ## URLs
 
@@ -41,6 +42,7 @@ Après le premier déploiement :
 - `https://favreau.github.io/SecretNumbers/gardiensadn/`
 - `https://favreau.github.io/SecretNumbers/transition-L-H-tokamak/`
 - `https://favreau.github.io/SecretNumbers/perovskite/`
+- `https://favreau.github.io/SecretNumbers/coupederelief/`
 
 ## Déploiement
 
