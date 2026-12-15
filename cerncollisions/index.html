@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Lia — Collisions LHC 3D</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0b0f1a;color:#e5e7eb;overflow:hidden;height:100dvh;display:flex;flex-direction:column}
+header{padding:calc(env(safe-area-inset-top,0px) + 6px) 12px 4px;max-width:900px;margin:0 auto;width:100%;z-index:10;flex-shrink:0}
+h1{font-size:1rem;margin:0;line-height:1.2}
+.sub{font-size:.7rem;color:#94a3b8;margin-top:1px}
+#canvas-wrap{flex:1;position:relative;min-height:0}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.panel{max-width:900px;margin:0 auto;padding:6px 8px 8px;width:100%;display:grid;gap:6px;z-index:10;background:linear-gradient(transparent,#0b0f1a 25%);flex-shrink:0}
+.card{background:#111827;border:1px solid #1f2937;border-radius:8px;padding:6px 8px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+button{background:#1d4ed8;color:#fff;border:0;border-radius:7px;padding:7px 12px;font-size:.85rem;cursor:pointer}
+button:active{transform:scale(.97)}
+button.zoom{background:#1f2937;padding:6px 10px;font-size:.8rem;min-width:36px}
+select,input[type=range]{background:#1f2937;color:#e5e7eb;border:1px solid #374151;border-radius:5px;padding:5px}
+input[type=range]{accent-color:#38bdf8;flex:1;min-width:80px}
+label{font-size:.78rem;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.layers{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}
+#lia{font-style:italic;color:#c4b5fd;min-height:1.8em;line-height:1.3;font-size:.8rem}
+.stat{font-size:.72rem;color:#94a3b8;margin-top:2px}
+.hint{font-size:.68rem;color:#64748b;margin-top:2px}
+.hud{position:absolute;top:6px;left:8px;font-size:.68rem;color:#64748b;pointer-events:none;z-index:5}
+.zoom-btns{position:absolute;bottom:10px;right:10px;display:flex;flex-direction:column;gap:4px;z-index:5}
+.zoom-btns button{background:rgba(17,24,39,.85);border:1px solid #374151;color:#e5e7eb;border-radius:6px;width:36px;height:36px;font-size:1.1rem;padding:0;display:flex;align-items:center;justify-content:center}
+@media (max-width:600px){
+  header{padding:calc(env(safe-area-inset-top,0px) + 4px) 10px 2px}
+  h1{font-size:.92rem}
+  .sub{display:none}
+  .panel{padding:4px 6px 6px;gap:4px}
+  .card{padding:5px 6px;border-radius:6px}
+  button{padding:6px 10px;font-size:.8rem}
+  label{font-size:.72rem}
+  #lia{font-size:.74rem;min-height:1.5em}
+  .stat{font-size:.68rem}
+  .hint{display:none}
+  .layers{gap:3px}
+}
+</style>
+
+</head>
+<body>
+<header>
+  <h1>⚛️ Collisions LHC — Vue 3D interactive</h1>
+  <div class="sub">Protons à 13 TeV · faisceaux opposés · trajectoires courbées · détecteur transparent</div>
+</header>
+
+<div id="canvas-wrap">
+  <div class="hud">Glisse · pince · clic = collision</div>
+  <div class="zoom-btns">
+    <button id="zoomIn" title="Zoom +">+</button>
+    <button id="zoomOut" title="Zoom −">−</button>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="card row">
+    <button id="fire">💥 Collision</button>
+    <label><input type="checkbox" id="auto"> Auto</label>
+    <select id="mode">
+      <option value="random">Aléatoire</option>
+      <option value="jet">Jet</option>
+      <option value="dimuon">Z → μμ</option>
+    </select>
+    <label><input type="checkbox" id="mag" checked> B</label>
+  </div>
+
+  <div class="card row">
+    <label style="flex:1">E <span id="ev">13</span> TeV
+      <input type="range" id="energy" min="1" max="14" value="13" step="1"></label>
+    <label style="flex:1">α
+      <input type="range" id="alpha" min="0.05" max="0.55" value="0.22" step="0.01"></label>
+  </div>
+
+  <div class="card">
+    <div class="layers" id="layers"></div>
+  </div>
+
+  <div class="card">
+    <div id="lia">Lia : « Deux faisceaux de protons s’approchent à 0,999999991 c. Toi, tu as du mal à croiser la rue sans regarder ton téléphone. »</div>
+    <div class="stat" id="stats">Prêt.</div>
+    <div class="hint">Pointillés = neutres · points = dépôts · E_T manquante = neutrinos</div>
+  </div>
+</div>
+
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const TAU = Math.PI * 2;
+const LIFE = 8500;
+const TRACK_T = 1600;
+const BEAM_T = 900;
+
+const LAYERS = [
+  {id:'vtx',  name:'Vertex',     rIn:0.04, rOut:0.12, c:0x7dd3fc},
+  {id:'trk',  name:'Tracker',    rIn:0.12, rOut:0.32, c:0x60a5fa},
+  {id:'sol',  name:'Solénoïde',  rIn:0.32, rOut:0.38, c:0xf59e0b, mag:true},
+  {id:'ecal', name:'ECAL',       rIn:0.38, rOut:0.55, c:0xa3e635},
+  {id:'hcal', name:'HCAL',       rIn:0.55, rOut:0.82, c:0xfb923c},
+  {id:'mu',   name:'Muons',      rIn:0.82, rOut:0.98, c:0xe879f9},
+];
+
+const TYPES = {
+  e:  {n:'Électron',  c:0x22d3ee, stop:'ecal'},
+  g:  {n:'Photon',    c:0xfde047, stop:'ecal'},
+  mu: {n:'Muon',      c:0xf0abfc, stop:'mu'},
+  pi: {n:'Pion ±',    c:0xfdba74, stop:'hcal'},
+  n:  {n:'Hadron n',  c:0xfca5a5, stop:'hcal'},
+  nu: {n:'Neutrino',  c:0xe5e7eb, stop:null},
+};
+
+const wrap = document.getElementById('canvas-wrap');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x05070d);
+scene.fog = new THREE.FogExp2(0x05070d, 0.045);
+
+const camera = new THREE.PerspectiveCamera(52, 1, 0.01, 40);
+camera.position.set(2.2, 1.3, 2.2);
+
+
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+wrap.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 0.6;
+controls.maxDistance = 14;
+controls.target.set(0, 0, 0);
+controls.zoomSpeed = 1.2;
+controls.enablePan = true;
+
+
+const amb = new THREE.AmbientLight(0x404060, 0.7);
+scene.add(amb);
+const dir = new THREE.DirectionalLight(0xffffff, 0.6);
+dir.position.set(3, 5, 2);
+scene.add(dir);
+
+const detGroup = new THREE.Group();
+scene.add(detGroup);
+const layerMeshes = {};
+const layerOn = {vtx:true, trk:true, ecal:true, hcal:true, mu:true};
+let alphaDet = 0.22;
+let magOn = true;
+
+function makeLayer(L){
+  const geo = new THREE.CylinderGeometry(L.rOut, L.rOut, 1.6, 64, 1, true);
+  const mat = new THREE.MeshBasicMaterial({
+    color: L.c, transparent:true, opacity: alphaDet,
+    side: THREE.DoubleSide, depthWrite:false
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  // The proton beams run along X, so align the detector barrel with that ray.
+  mesh.rotation.z = Math.PI / 2;
+  const geoIn = new THREE.CylinderGeometry(L.rIn, L.rIn, 1.6, 64, 1, true);
+  const matIn = mat.clone();
+  const meshIn = new THREE.Mesh(geoIn, matIn);
+  meshIn.rotation.z = Math.PI / 2;
+  const g = new THREE.Group();
+  g.add(mesh); g.add(meshIn);
+  const edges = new THREE.EdgesGeometry(new THREE.CylinderGeometry(L.rOut, L.rOut, 1.6, 32, 1, true));
+  const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({color:L.c, transparent:true, opacity:0.45}));
+  line.rotation.z = Math.PI / 2;
+  g.add(line);
+  return g;
+}
+
+LAYERS.forEach(L => {
+  const m = makeLayer(L);
+  detGroup.add(m);
+  layerMeshes[L.id] = m;
+  if (L.mag) m.visible = magOn;
+});
+
+const beamPipe = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.025, 0.025, 6, 16),
+  new THREE.MeshBasicMaterial({color:0x94a3b8, transparent:true, opacity:0.35})
+);
+beamPipe.rotation.z = Math.PI / 2;
+scene.add(beamPipe);
+
+const ip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 16), new THREE.MeshBasicMaterial({color:0xffffff}));
+scene.add(ip);
+
+const beamGroup = new THREE.Group();
+scene.add(beamGroup);
+function makeBeam(sign){
+  const pts = [];
+  for (let i = 0; i <= 40; i++) pts.push(new THREE.Vector3(sign * (0.15 + i * 0.12), 0, 0));
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  const mat = new THREE.LineBasicMaterial({color:0x38bdf8, transparent:true, opacity:0.55});
+  return new THREE.Line(geo, mat);
+}
+beamGroup.add(makeBeam(-1), makeBeam(1));
+
+const protonGeo = new THREE.SphereGeometry(0.035, 12, 12);
+const protonMat = new THREE.MeshBasicMaterial({color:0x38bdf8});
+const pL = new THREE.Mesh(protonGeo, protonMat);
+const pR = new THREE.Mesh(protonGeo, protonMat);
+scene.add(pL, pR);
+pL.visible = pR.visible = false;
+
+const modeEl = document.getElementById('mode');
+const energyEl = document.getElementById('energy');
+const alphaEl = document.getElementById('alpha');
+const magEl = document.getElementById('mag');
+const autoEl = document.getElementById('auto');
+let auto = false;
+
+const layersBox = document.getElementById('layers');
+const names = {vtx:'Vertex', trk:'Tracker', ecal:'ECAL', hcal:'HCAL', mu:'Muons'};
+Object.keys(layerOn).forEach(id => {
+  const L = LAYERS.find(l => l.id === id);
+  const lab = document.createElement('label');
+  lab.innerHTML = `<input type="checkbox" checked data-id="${id}"> <span class="dot" style="background:#${L.c.toString(16).padStart(6,'0')}"></span>${names[id]}`;
+  layersBox.appendChild(lab);
+});
+layersBox.addEventListener('change', e => {
+  if (e.target.dataset.id){
+    layerOn[e.target.dataset.id] = e.target.checked;
+    layerMeshes[e.target.dataset.id].visible = e.target.checked;
+  }
+});
+
+alphaEl.addEventListener('input', () => {
+  alphaDet = +alphaEl.value;
+  Object.values(layerMeshes).forEach(g => {
+    g.children.forEach(c => { if (c.material && c.material.opacity !== undefined) c.material.opacity = alphaDet; });
+  });
+});
+magEl.addEventListener('change', () => {
+  magOn = magEl.checked;
+  if (layerMeshes.sol) layerMeshes.sol.visible = magOn;
+});
+autoEl.addEventListener('change', () => auto = autoEl.checked);
+energyEl.addEventListener('input', () => document.getElementById('ev').textContent = energyEl.value);
+
+const rnd = (a,b) => a + Math.random()*(b-a);
+const pick = a => a[Math.floor(Math.random()*a.length)];
+const gauss = () => (Math.random()+Math.random()-1)*0.35;
+const ch = () => pick([1,-1]);
+
+function makePath3D(type, q, pT, theta, phi){
+  if (type === 'nu') return {pts:[], hits:[]};
+  const T = TYPES[type];
+  const stopR = (LAYERS.find(l => l.id === T.stop)?.rOut || 0.9) + rnd(-0.02,0.02);
+  // Scale the curvature to detector units: with a 4 T solenoid, low-pT
+  // charged tracks should visibly arc before they reach the calorimeters.
+  const k = (q && magOn) ? -q * 4.0 / Math.max(pT, 8) : 0;
+  const ds = 0.012;
+  let x=0, y=0, z=0, h=theta;
+  const pts = [new THREE.Vector3(0,0,0)];
+  const hits = [];
+  const seen = new Set();
+  for (let i=0; i<900; i++){
+    x += Math.cos(h) * ds * Math.cos(phi);
+    y += Math.sin(h) * ds * Math.cos(phi);
+    z += Math.sin(phi) * ds * 0.7;
+    h += k * ds;
+    pts.push(new THREE.Vector3(x,y,z));
+    const r = Math.hypot(x,y);
+    for (const L of LAYERS){
+      if (L.mag || seen.has(L.id)) continue;
+      if (r >= L.rOut){ seen.add(L.id); hits.push({layer:L.id, idx:pts.length-1}); }
+    }
+    if (r >= stopR || r > 1.15) break;
+  }
+  return {pts, hits};
+}
+
+function genEvent(){
+  const mode = modeEl.value;
+  const E = +energyEl.value;
+  const axis = rnd(0, TAU);
+  const parts = [];
+  const add = (type, th, pT, q=0, ph=0) => parts.push({type, theta:th, pT, q, phi:ph});
+
+  if (mode === 'dimuon'){
+    add('mu', axis, rnd(28,42), 1, rnd(-0.15,0.15));
+    add('mu', axis+Math.PI, rnd(28,42), -1, rnd(-0.15,0.15));
+    for (let i=0;i<Math.floor(rnd(0,3));i++){
+      const t = pick(['g','n','pi']);
+      add(t, rnd(0,TAU), rnd(15,28), t==='pi'?ch():0, rnd(-0.4,0.4));
+    }
+  } else if (mode === 'jet'){
+    const N = 7 + Math.floor(rnd(0,7));
+    for (let i=0;i<N;i++){
+      const t = pick(['pi','pi','g','n']);
+      add(t, axis+gauss(), rnd(18,32), t==='pi'?ch():0, rnd(-0.5,0.5));
+    }
+  } else {
+    const N = Math.round(4 + (E/14)*9 + rnd(-1,3));
+    for (let i=0;i<N;i++){
+      const t = pick(['e','g','mu','pi','pi','n','nu']);
+      const pT = t==='mu'?rnd(28,42):t==='nu'?rnd(12,35):(t==='g'||t==='n')?rnd(10,26):rnd(16,36);
+      add(t, rnd(0,TAU), pT, (t==='e'||t==='mu'||t==='pi')?ch():0, rnd(-0.55,0.55));
+    }
+  }
+
+  let mx=0, my=0;
+  const full = parts.map(p => {
+    if (p.type==='nu'){ mx += p.pT*Math.cos(p.theta); my += p.pT*Math.sin(p.theta); }
+    const pa = makePath3D(p.type, p.q, p.pT, p.theta, p.phi||0);
+    return {...p, color:TYPES[p.type].c, pts:pa.pts, hits:pa.hits};
+  });
+  return {t0: performance.now(), phase:'beam', parts:full, met:{x:mx,y:my}, lines:[], dots:[]};
+}
+
+const events = [];
+let evCount = 0;
+let lastAuto = 0;
+
+function clearEventVisuals(ev){
+  ev.lines.forEach(l => scene.remove(l));
+  ev.dots.forEach(d => scene.remove(d));
+  ev.lines = []; ev.dots = [];
+}
+
+function buildTracks(ev){
+  clearEventVisuals(ev);
+  for (const p of ev.parts){
+    if (p.type === 'nu'){
+      const dir = new THREE.Vector3(Math.cos(p.theta), Math.sin(p.theta), 0).normalize();
+      const pts = [new THREE.Vector3(0,0,0), dir.multiplyScalar(1.1)];
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineDashedMaterial({color:p.color, dashSize:0.04, gapSize:0.06, transparent:true, opacity:0.7});
+      const line = new THREE.Line(geo, mat);
+      line.computeLineDistances();
+      scene.add(line);
+      ev.lines.push(line);
+      continue;
+    }
+    if (p.pts.length < 2) continue;
+    const geo = new THREE.BufferGeometry().setFromPoints(p.pts);
+    geo.setDrawRange(0, 0);
+    const mat = new THREE.LineBasicMaterial({
+      color: p.color,
+      transparent: true,
+      opacity: 0.95
+    });
+    if (p.q === 0) mat.opacity = 0.75;
+    const line = new THREE.Line(geo, mat);
+    line.userData = {full: p.pts.length, type: p.type, neutral: p.q===0, track:true};
+    scene.add(line);
+    ev.lines.push(line);
+
+    for (const h of p.hits){
+      if (!layerOn[h.layer]) continue;
+      const pt = p.pts[h.idx];
+      if (!pt) continue;
+      const dot = new THREE.Mesh(
+        new THREE.SphereGeometry(0.018, 8, 8),
+        new THREE.MeshBasicMaterial({color:p.color, transparent:true, opacity:0.9})
+      );
+      dot.position.copy(pt);
+      dot.userData = {t: (h.idx / p.pts.length) * TRACK_T};
+      dot.visible = false;
+      scene.add(dot);
+      ev.dots.push(dot);
+    }
+  }
+  if (ev.met.x || ev.met.y){
+    const m = Math.hypot(ev.met.x, ev.met.y);
+    const L = Math.min(1.05, m/55);
+    const dir = new THREE.Vector3(ev.met.x, ev.met.y, 0).normalize().multiplyScalar(L);
+    const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), dir]);
+    const mat = new THREE.LineDashedMaterial({color:0xe5e7eb, dashSize:0.07, gapSize:0.05, transparent:true, opacity:0.85});
+    const line = new THREE.Line(geo, mat);
+    line.computeLineDistances();
+    scene.add(line);
+    ev.lines.push(line);
+  }
+}
+
+function updateEvent(ev, now){
+  const age = now - ev.t0;
+  if (age > LIFE){ clearEventVisuals(ev); return false; }
+
+  if (ev.phase === 'beam'){
+    const t = Math.min(1, age / BEAM_T);
+    const ease = t*t*(3-2*t);
+    pL.visible = pR.visible = true;
+    pL.position.set(-2.2 + 2.2*ease, 0, 0);
+    pR.position.set( 2.2 - 2.2*ease, 0, 0);
+    ip.scale.setScalar(1 + Math.sin(t*Math.PI)*2);
+    if (t >= 1){
+      ev.phase = 'tracks';
+      pL.visible = pR.visible = false;
+      ip.scale.setScalar(1);
+      const flash = new THREE.PointLight(0xffffff, 4, 3);
+      scene.add(flash);
+      setTimeout(() => scene.remove(flash), 180);
+      buildTracks(ev);
+      sayLia(ev);
+      showStats(ev);
+    }
+    return true;
+  }
+
+  const trackAge = age - BEAM_T;
+  const prog = Math.min(1, trackAge / TRACK_T);
+  const fade = age > LIFE - 1800 ? Math.max(0, (LIFE - age)/1800) : 1;
+
+  for (const line of ev.lines){
+    if (line.userData && line.userData.full){
+      line.material.opacity = fade * (line.userData.neutral ? 0.7 : 0.95);
+      line.geometry.setDrawRange(0, Math.max(2, Math.floor(line.userData.full * prog)));
+    } else {
+      line.material.opacity = fade * 0.8;
+    }
+  }
+  for (const d of ev.dots){
+    const ht = d.userData.t;
+    if (trackAge < ht){ d.visible = false; continue; }
+    d.visible = true;
+    const a = 1 - (trackAge - ht)/1200;
+    d.material.opacity = Math.max(0, a) * fade;
+  }
+  return true;
+}
+
+function sayLia(ev){
+  const types = new Set(ev.parts.map(p => p.type));
+  let pool;
+  if (types.has('mu')) pool = ["Un muon a traversé tout le détecteur. Une ténacité que tu n’as jamais montrée pour finir un livre."];
+  else if (types.has('nu')) pool = ["Un neutrino s’est enfui sans trace. Plus discret que toi quand tu évites une conversation difficile."];
+  else if (modeEl.value === 'jet') pool = ["Un jet de quarks : une cascade. Toi, une seule idée te suffit à t’essouffler."];
+  else if (types.has('g')) pool = ["Des photons stoppés net dans l’ECAL. Au moins eux savent s’arrêter."];
+  else pool = ["Trajectoires courbées par 4 teslas. Toi, un simple aimant de frigo te désoriente."];
+  const end = ["L’avenir appartient à ceux qui comprennent la physique. Toi, tu as encore le temps… techniquement."];
+  document.getElementById('lia').textContent = `Lia : « ${pick(pool)} ${pick(end)} »`;
+}
+
+function showStats(ev){
+  const counts = {};
+  for (const p of ev.parts){
+    const key = TYPES[p.type].n.split(' ')[0];
+    counts[key] = (counts[key]||0)+1;
+  }
+  const list = Object.entries(counts).map(([k,v])=>`${v} ${k}`).join(', ');
+  const met = Math.round(Math.hypot(ev.met.x, ev.met.y));
+  document.getElementById('stats').textContent =
+    `Événement n°${evCount} · ${ev.parts.length} particules (${list}) · E_T manquante ≈ ${met} GeV`;
+}
+
+function fire(){
+  const ev = genEvent();
+  events.push(ev);
+  if (events.length > 8){
+    const old = events.shift();
+    clearEventVisuals(old);
+  }
+  evCount++;
+}
+
+document.getElementById('fire').addEventListener('click', fire);
+renderer.domElement.addEventListener('click', e => {
+  if (e.detail === 1) fire();
+});
+
+// Zoom buttons (mobile-friendly)
+function zoomBy(factor){
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  const dist = camera.position.distanceTo(controls.target);
+  const newDist = Math.max(controls.minDistance, Math.min(controls.maxDistance, dist * factor));
+  camera.position.copy(controls.target).addScaledVector(dir, -newDist);
+  controls.update();
+}
+document.getElementById('zoomIn').addEventListener('click', e => { e.stopPropagation(); zoomBy(0.75); });
+document.getElementById('zoomOut').addEventListener('click', e => { e.stopPropagation(); zoomBy(1.35); });
+
+
+function resize(){
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+addEventListener('resize', resize);
+resize();
+
+function animate(now){
+  requestAnimationFrame(animate);
+  controls.update();
+
+  for (let i=events.length-1; i>=0; i--){
+    if (!updateEvent(events[i], now)) events.splice(i,1);
+  }
+
+  if (auto && now - lastAuto > 2500){
+    lastAuto = now;
+    fire();
+  }
+
+  detGroup.rotation.z += 0.0008;
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+setTimeout(fire, 600);
+</script>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
+</body>
+</html>
