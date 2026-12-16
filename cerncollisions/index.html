@@ -10,90 +10,199 @@
 <meta name="mobile-web-app-capable" content="yes">
 <title>Lia — Collisions LHC 3D</title>
 <style>
+:root{
+  --bg:#05070d; --glass:rgba(15,23,42,.62); --glass-2:rgba(30,41,59,.55);
+  --line:rgba(148,163,184,.16); --text:#e2e8f0; --muted:#94a3b8; --dim:#64748b;
+  --accent:#38bdf8; --accent-2:#6366f1; --data:#4ade80; --radius:18px;
+}
 :root{color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0b0f1a;color:#e5e7eb;overflow:hidden;height:100dvh;display:flex;flex-direction:column}
-header{padding:calc(env(safe-area-inset-top,0px) + 6px) 12px 4px;max-width:900px;margin:0 auto;width:100%;z-index:10;flex-shrink:0}
-h1{font-size:1rem;margin:0;line-height:1.2}
-.sub{font-size:.7rem;color:#94a3b8;margin-top:1px}
-#canvas-wrap{flex:1;position:relative;min-height:0}
-canvas{display:block;width:100%;height:100%;touch-action:none}
-.panel{max-width:900px;margin:0 auto;padding:6px 8px 8px;width:100%;display:grid;gap:6px;z-index:10;background:linear-gradient(transparent,#0b0f1a 25%);flex-shrink:0}
-.card{background:#111827;border:1px solid #1f2937;border-radius:8px;padding:6px 8px}
-.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-button{background:#1d4ed8;color:#fff;border:0;border-radius:7px;padding:7px 12px;font-size:.85rem;cursor:pointer}
-button:active{transform:scale(.97)}
-button.zoom{background:#1f2937;padding:6px 10px;font-size:.8rem;min-width:36px}
-select,input[type=range]{background:#1f2937;color:#e5e7eb;border:1px solid #374151;border-radius:5px;padding:5px}
-input[type=range]{accent-color:#38bdf8;flex:1;min-width:80px}
-label{font-size:.78rem;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.layers{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px}
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle}
-#lia{font-style:italic;color:#c4b5fd;min-height:1.8em;line-height:1.3;font-size:.8rem}
-.stat{font-size:.72rem;color:#94a3b8;margin-top:2px}
-.hint{font-size:.68rem;color:#64748b;margin-top:2px}
-.hud{position:absolute;top:6px;left:8px;font-size:.68rem;color:#64748b;pointer-events:none;z-index:5}
-.zoom-btns{position:absolute;bottom:10px;right:10px;display:flex;flex-direction:column;gap:4px;z-index:5}
-.zoom-btns button{background:rgba(17,24,39,.85);border:1px solid #374151;color:#e5e7eb;border-radius:6px;width:36px;height:36px;font-size:1.1rem;padding:0;display:flex;align-items:center;justify-content:center}
+html,body{height:100%}
+body{
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  background:var(--bg);color:var(--text);overflow:hidden;
+  display:flex;flex-direction:column;height:100dvh;
+  -webkit-font-smoothing:antialiased;
+}
+button,select,input{font:inherit;color:inherit}
+
+/* ---------- Barre supérieure ---------- */
+header.top{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:calc(env(safe-area-inset-top,0px) + 6px) 12px 4px;
+  flex-shrink:0;z-index:10;
+}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{
+  width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font-size:15px;
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  box-shadow:0 0 22px rgba(56,189,248,.35);
+}
+h1{font-size:.88rem;font-weight:650;letter-spacing:.01em;white-space:nowrap}
+.sub{font-size:.7rem;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{
+  display:flex;align-items:baseline;gap:5px;padding:6px 12px;border-radius:999px;
+  background:var(--glass);border:1px solid var(--line);font-size:.78rem;color:var(--muted);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);white-space:nowrap;
+}
+.pill b{color:var(--text);font-size:.92rem;font-variant-numeric:tabular-nums}
+
+/* ---------- Scène ---------- */
+#canvas-wrap{flex:1;position:relative;min-height:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
+.hud{
+  position:absolute;top:10px;left:12px;font-size:.68rem;color:var(--dim);
+  pointer-events:none;z-index:5;letter-spacing:.02em;
+}
+.zoom-btns{position:absolute;bottom:14px;right:14px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.zoom-btns button{
+  width:40px;height:40px;border-radius:12px;padding:0;cursor:pointer;
+  background:var(--glass);border:1px solid var(--line);color:var(--text);font-size:1.15rem;
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  display:grid;place-items:center;transition:transform .15s,background .15s;
+}
+.zoom-btns button:hover{background:var(--glass-2)}
+.zoom-btns button:active{transform:scale(.94)}
+
+/* ---------- Tiroir de contrôle ---------- */
+.dock{
+  flex-shrink:0;z-index:10;
+  margin:6px auto calc(env(safe-area-inset-bottom,0px) + 6px);
+  width:min(820px,calc(100% - 16px));
+  background:var(--glass);border:1px solid var(--line);border-radius:var(--radius);
+  padding:8px;display:grid;gap:6px;
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  box-shadow:0 20px 50px -20px rgba(0,0,0,.7);
+}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+
+/* Bouton principal */
+.fire{
+  display:inline-flex;align-items:center;gap:8px;cursor:pointer;border:0;
+  padding:7px 14px;border-radius:999px;font-weight:650;font-size:.84rem;color:#fff;
+  background:linear-gradient(135deg,#0ea5e9,#6366f1);
+  box-shadow:0 8px 24px -6px rgba(99,102,241,.6),inset 0 1px 0 rgba(255,255,255,.2);
+  transition:transform .15s,filter .15s;
+}
+.fire:hover{filter:brightness(1.08)}
+.fire:active{transform:scale(.96)}
+
+/* Interrupteurs */
+.switches{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.sw{position:relative;display:inline-flex;align-items:center;gap:7px;cursor:pointer;
+  padding:4px 9px 4px 6px;border-radius:999px;background:rgba(15,23,42,.5);border:1px solid var(--line);
+  font-size:.78rem;color:var(--muted);user-select:none;transition:color .2s,border-color .2s}
+.sw input{position:absolute;opacity:0;pointer-events:none}
+.sw i{position:relative;width:28px;height:16px;border-radius:999px;background:#334155;transition:background .2s;flex-shrink:0}
+.sw i::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;
+  background:#e2e8f0;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.sw input:checked + i{background:var(--accent)}
+.sw input:checked + i::after{transform:translateX(12px)}
+.sw:has(input:checked){color:var(--text);border-color:rgba(56,189,248,.35)}
+.sw input:focus-visible + i{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Mode + curseurs */
+select{
+  appearance:none;-webkit-appearance:none;cursor:pointer;
+  background:rgba(15,23,42,.7) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2394a3b8' fill='none' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;
+  border:1px solid var(--line);border-radius:10px;padding:5px 26px 5px 9px;font-size:.76rem;
+}
+select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;padding:0 4px}
+.slider{min-width:0;display:grid;gap:3px;font-size:.68rem;color:var(--muted)}
+.slider .lbl{display:flex;justify-content:space-between;gap:6px;white-space:nowrap}
+.slider b{color:var(--text);font-variant-numeric:tabular-nums}
+.slider b{color:var(--text);font-variant-numeric:tabular-nums;min-width:2.2ch}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;min-width:0;display:block;height:4px;margin:6px 0;border-radius:999px;
+  background:linear-gradient(90deg,var(--accent) var(--p,50%),#334155 var(--p,50%));outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;
+  box-shadow:0 0 0 4px rgba(56,189,248,.25);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:0;box-shadow:0 0 0 4px rgba(56,189,248,.25)}
+
+/* Couches : puces colorées */
+.layers{display:flex;flex-wrap:wrap;gap:6px}
+.layers label{
+  display:inline-flex;align-items:center;gap:6px;cursor:pointer;padding:3px 9px;border-radius:999px;
+  background:rgba(15,23,42,.5);border:1px solid var(--line);font-size:.7rem;color:var(--text);
+  transition:opacity .2s,border-color .2s;user-select:none;
+}
+.layers label input{accent-color:var(--accent);width:13px;height:13px;margin:0}
+.layers label:has(input:not(:checked)){opacity:.4}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;box-shadow:0 0 8px currentColor;flex-shrink:0}
+
+/* Informations */
+.info{
+  display:grid;gap:2px;padding:6px 10px;border-radius:12px;background:rgba(2,6,23,.45);border:1px solid var(--line);min-width:0;
+}
+#lia{font-style:italic;color:#c4b5fd;font-size:.74rem;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat{font-size:.66rem;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#store{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.64rem;color:var(--data);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- Mobile ---------- */
 @media (max-width:600px){
-  header{padding:calc(env(safe-area-inset-top,0px) + 4px) 10px 2px}
-  h1{font-size:.92rem}
   .sub{display:none}
-  .panel{padding:4px 6px 6px;gap:4px}
-  .card{padding:5px 6px;border-radius:6px}
-  button{padding:6px 10px;font-size:.8rem}
-  label{font-size:.72rem}
-  #lia{font-size:.74rem;min-height:1.5em}
-  .stat{font-size:.68rem}
-  .hint{display:none}
-  .layers{gap:3px}
+  .pill{font-size:.7rem;padding:5px 10px}
+  .dock{padding:6px;gap:5px;border-radius:14px}
+  .switches{margin-left:0;width:100%}
+  .fire{padding:10px 16px}
+  .sliders{gap:4px 8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #lia{font-size:.74rem}
+  .info{padding:8px 10px}
 }
 </style>
 
 </head>
 <body>
-<header>
-  <h1>⚛️ Collisions LHC — Vue 3D interactive</h1>
-  <div class="sub">Protons à 13 TeV · faisceaux opposés · trajectoires courbées · détecteur transparent</div>
+<header class="top">
+  <div class="brand">
+    <div class="logo">⚛</div>
+    <div>
+      <h1>Collisions LHC</h1>
+      <div class="sub">Vue 3D · protons à 13 TeV</div>
+    </div>
+  </div>
+  <div class="pill"><b id="ev">13</b>&nbsp;TeV</div>
 </header>
 
 <div id="canvas-wrap">
   <div class="hud">Glisse · pince · clic = collision</div>
   <div class="zoom-btns">
-    <button id="zoomIn" title="Zoom +">+</button>
-    <button id="zoomOut" title="Zoom −">−</button>
+    <button id="zoomIn" title="Zoom +" aria-label="Zoom avant">+</button>
+    <button id="zoomOut" title="Zoom −" aria-label="Zoom arrière">−</button>
   </div>
 </div>
 
-<div class="panel">
-  <div class="card row">
-    <button id="fire">💥 Collision</button>
-    <label><input type="checkbox" id="auto"> Auto</label>
-    <select id="mode">
+<section class="dock">
+  <div class="row">
+    <button id="fire" class="fire">💥 <span>Collision</span></button>
+    <select id="mode" aria-label="Type d'événement">
       <option value="random">Aléatoire</option>
       <option value="jet">Jet</option>
       <option value="dimuon">Z → μμ</option>
     </select>
-    <label><input type="checkbox" id="mag" checked> B</label>
   </div>
-
-  <div class="card row">
-    <label style="flex:1">E <span id="ev">13</span> TeV
+  <div class="sliders">
+    <label class="slider"><span class="lbl">Énergie <b id="evLbl"></b></span>
       <input type="range" id="energy" min="1" max="14" value="13" step="1"></label>
-    <label style="flex:1">α
+    <label class="slider"><span class="lbl">Transparence</span>
       <input type="range" id="alpha" min="0.05" max="0.55" value="0.22" step="0.01"></label>
   </div>
-
-  <div class="card">
+  <div class="row">
     <div class="layers" id="layers"></div>
+    <div class="switches">
+      <label class="sw"><input type="checkbox" id="auto"><i></i>Auto</label>
+      <label class="sw"><input type="checkbox" id="mag" checked><i></i>B</label>
+      <label class="sw"><input type="checkbox" id="orbit"><i></i>Rotation</label>
+      <label class="sw"><input type="checkbox" id="snd" checked><i></i>Son</label>
+    </div>
   </div>
-
-  <div class="card">
-    <div id="lia">Lia : « Deux faisceaux de protons s’approchent à 0,999999991 c. Toi, tu as du mal à croiser la rue sans regarder ton téléphone. »</div>
+  <div class="info">
+    <div id="lia"></div>
     <div class="stat" id="stats">Prêt.</div>
-    <div class="hint">Pointillés = neutres · points = dépôts · E_T manquante = neutrinos</div>
+    <div id="store">Stockage : en attente de dépôts…</div>
   </div>
-</div>
+</section>
 
 
 <script type="importmap">
@@ -107,19 +216,23 @@ label{font-size:.78rem;display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const TAU = Math.PI * 2;
-const LIFE = 8500;
-const TRACK_T = 1600;
-const BEAM_T = 900;
+const LIFE = 4250;
+const TRACK_T = 800;
+const BEAM_T = 450;
 
 const LAYERS = [
-  {id:'vtx',  name:'Vertex',     rIn:0.04, rOut:0.12, c:0x7dd3fc},
-  {id:'trk',  name:'Tracker',    rIn:0.12, rOut:0.32, c:0x60a5fa},
-  {id:'sol',  name:'Solénoïde',  rIn:0.32, rOut:0.38, c:0xf59e0b, mag:true},
-  {id:'ecal', name:'ECAL',       rIn:0.38, rOut:0.55, c:0xa3e635},
-  {id:'hcal', name:'HCAL',       rIn:0.55, rOut:0.82, c:0xfb923c},
-  {id:'mu',   name:'Muons',      rIn:0.82, rOut:0.98, c:0xe879f9},
+  {id:'vtx',  name:'Vertex',     rIn:0.04, rOut:0.12, c:0xc084fc},
+  {id:'trk',  name:'Tracker',    rIn:0.12, rOut:0.32, c:0x38bdf8},
+  {id:'sol',  name:'Solénoïde',  rIn:0.32, rOut:0.38, c:0xfbbf24, mag:true},
+  {id:'ecal', name:'ECAL',       rIn:0.38, rOut:0.55, c:0x2dd4bf},
+  {id:'hcal', name:'HCAL',       rIn:0.55, rOut:0.82, c:0xf97316},
+  {id:'mu',   name:'Muons',      rIn:0.82, rOut:0.98, c:0xf43f5e},
 ];
 
 const TYPES = {
@@ -144,6 +257,12 @@ const renderer = new THREE.WebGLRenderer({antialias:true, alpha:false});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(wrap.clientWidth, wrap.clientHeight);
 wrap.appendChild(renderer.domElement);
+
+// Post-traitement : seules les zones très lumineuses (> seuil) produisent du bloom
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(wrap.clientWidth, wrap.clientHeight), 0.5, 0.15, 0.9));
+composer.addPass(new OutputPass());
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -204,8 +323,6 @@ const beamPipe = new THREE.Mesh(
 beamPipe.rotation.z = Math.PI / 2;
 scene.add(beamPipe);
 
-const ip = new THREE.Mesh(new THREE.SphereGeometry(0.03, 16, 16), new THREE.MeshBasicMaterial({color:0xffffff}));
-scene.add(ip);
 
 const beamGroup = new THREE.Group();
 scene.add(beamGroup);
@@ -217,6 +334,67 @@ function makeBeam(sign){
   return new THREE.Line(geo, mat);
 }
 beamGroup.add(makeBeam(-1), makeBeam(1));
+
+// ---------- Enveloppe inspirée d'ATLAS ----------
+// Échelle : 1 unité ≈ 11 m. Longueur ≈ 44 m (4 unités), rayon ≈ 11 m (1 unité).
+// Axe = faisceau (X). Les couches internes restent schématiques.
+const envGroup = new THREE.Group();
+scene.add(envGroup);
+const envFill = new THREE.MeshBasicMaterial({color:0x94a3b8, transparent:true, opacity:0.06, side:THREE.DoubleSide, depthWrite:false});
+const envWire = new THREE.MeshBasicMaterial({color:0x94a3b8, wireframe:true, transparent:true, opacity:0.12, depthWrite:false});
+const envEdge = new THREE.LineBasicMaterial({color:0xcbd5e1, transparent:true, opacity:0.4});
+
+function envPart(geo, pos, rot = {}){
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(geo, envFill));
+  g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), envEdge));
+  g.position.set(pos.x || 0, pos.y || 0, pos.z || 0);
+  g.rotation.set(rot.x || 0, rot.y || 0, rot.z || 0);
+  envGroup.add(g);
+  return g;
+}
+
+// 1) Cryostat / coque du tonneau : profil arrondi aux extrémités, révolution autour de Y puis mis selon X
+const hullPts = [];
+for (let i = 0; i <= 80; i++){
+  const y = -2.0 + 4.0 * i / 80;
+  const a = Math.abs(y);
+  let r = 1.0;
+  if (a > 1.2){
+    const u = (a - 1.2) / 0.8;
+    r = Math.max(0.25, Math.sqrt(Math.max(0, 1 - u*u)));
+  }
+  hullPts.push(new THREE.Vector2(r, y));
+}
+const hullGeo = new THREE.LatheGeometry(hullPts, 72);
+const hull = new THREE.Group();
+hull.add(new THREE.Mesh(hullGeo, envFill));
+hull.add(new THREE.Mesh(hullGeo, envWire));
+hull.rotation.z = -Math.PI / 2;
+envGroup.add(hull);
+
+// 2) Bobines du toroïde en tonneau : 8 bobines longues, disposées en octogone autour du faisceau
+for (let i = 0; i < 8; i++){
+  const a = i * TAU / 8 + TAU / 16;
+  envPart(new THREE.BoxGeometry(2.4, 0.2, 0.12), {y: 0.78 * Math.cos(a), z: 0.78 * Math.sin(a)}, {x: a});
+}
+
+// 3) Toroïdes des bouchons : deux anneaux par extrémité
+for (const sx of [-1, 1]){
+  for (const R of [0.45, 0.85]){
+    envPart(new THREE.TorusGeometry(R, 0.05, 8, 64), {x: sx * 1.7}, {y: Math.PI / 2});
+  }
+}
+
+// 4) Roues des chambres à muons des bouchons
+for (const sx of [-1, 1]){
+  envPart(new THREE.CylinderGeometry(0.98, 0.98, 0.06, 72, 1, true), {x: sx * 1.9}, {z: Math.PI / 2});
+}
+
+// 5) Calorimètres électromagnétiques des bouchons (cryostats)
+for (const sx of [-1, 1]){
+  envPart(new THREE.CylinderGeometry(0.46, 0.46, 0.9, 48), {x: sx * 1.05}, {z: Math.PI / 2});
+}
 
 const protonGeo = new THREE.SphereGeometry(0.035, 12, 12);
 const protonMat = new THREE.MeshBasicMaterial({color:0x38bdf8});
@@ -258,7 +436,15 @@ magEl.addEventListener('change', () => {
   if (layerMeshes.sol) layerMeshes.sol.visible = magOn;
 });
 autoEl.addEventListener('change', () => auto = autoEl.checked);
-energyEl.addEventListener('input', () => document.getElementById('ev').textContent = energyEl.value);
+document.getElementById('fire').addEventListener('click', fire);
+// Rotation orbitale lente autour du point de collision (OrbitControls, cible = origine)
+controls.autoRotateSpeed = 1.6;
+document.getElementById('orbit').addEventListener('change', e => controls.autoRotate = e.target.checked);
+energyEl.addEventListener('input', () => { document.getElementById('ev').textContent = energyEl.value; document.getElementById('evLbl').textContent = energyEl.value; });
+// Remplissage visuel des curseurs (la partie colorée suit la valeur)
+document.getElementById('evLbl').textContent = energyEl.value;
+function fillSlider(el){ el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%'); }
+[energyEl, alphaEl].forEach(el => { fillSlider(el); el.addEventListener('input', () => fillSlider(el)); });
 
 const rnd = (a,b) => a + Math.random()*(b-a);
 const pick = a => a[Math.floor(Math.random()*a.length)];
@@ -271,26 +457,36 @@ function makePath3D(type, q, pT, theta, phi){
   const stopR = (LAYERS.find(l => l.id === T.stop)?.rOut || 0.9) + rnd(-0.02,0.02);
   // Scale the curvature to detector units: with a 4 T solenoid, low-pT
   // charged tracks should visibly arc before they reach the calorimeters.
-  const k = (q && magOn) ? -q * 4.0 / Math.max(pT, 8) : 0;
+  // Le faisceau est selon X : le champ du solénoïde est aussi selon X, donc les
+  // trajectoires se courbent dans le plan transverse (Y, Z). Rayon ≈ pT/36.
+  // pT est plafonné par le bas pour qu'une chargée atteigne toujours le HCAL
+  // au lieu de tourner en boucle.
+  const pTe = Math.max(pT, 17);
+  const k = (q && magOn) ? -q * 36 / pTe : 0;
   const ds = 0.012;
   let x=0, y=0, z=0, h=theta;
   const pts = [new THREE.Vector3(0,0,0)];
   const hits = [];
   const seen = new Set();
   for (let i=0; i<900; i++){
-    x += Math.cos(h) * ds * Math.cos(phi);
-    y += Math.sin(h) * ds * Math.cos(phi);
-    z += Math.sin(phi) * ds * 0.7;
+    y += Math.cos(h) * ds;
+    z += Math.sin(h) * ds;
+    x += Math.sin(phi) * ds * 0.6; // légère dérive le long du faisceau
     h += k * ds;
     pts.push(new THREE.Vector3(x,y,z));
-    const r = Math.hypot(x,y);
+    const r = Math.hypot(y,z);
     for (const L of LAYERS){
       if (L.mag || seen.has(L.id)) continue;
+      if (q === 0 && (L.id === 'vtx' || L.id === 'trk')) continue; // neutres : pas de trace dans le trajectographe
       if (r >= L.rOut){ seen.add(L.id); hits.push({layer:L.id, idx:pts.length-1}); }
     }
     if (r >= stopR || r > 1.15) break;
   }
-  return {pts, hits};
+  // Un seul impact par trajectoire : le détecteur où la particule est arrêtée ou mesurée
+  // (ECAL pour électrons et photons, HCAL pour hadrons, chambres à muons pour les muons)
+  const stopHits = hits.filter(h => h.layer === T.stop);
+  if (!stopHits.length) stopHits.push({layer: T.stop, idx: pts.length - 1});
+  return {pts, hits: stopHits};
 }
 
 function genEvent(){
@@ -322,13 +518,13 @@ function genEvent(){
     }
   }
 
-  let mx=0, my=0;
+  let my=0, mz=0;
   const full = parts.map(p => {
-    if (p.type==='nu'){ mx += p.pT*Math.cos(p.theta); my += p.pT*Math.sin(p.theta); }
+    if (p.type==='nu'){ my += p.pT*Math.cos(p.theta); mz += p.pT*Math.sin(p.theta); }
     const pa = makePath3D(p.type, p.q, p.pT, p.theta, p.phi||0);
     return {...p, color:TYPES[p.type].c, pts:pa.pts, hits:pa.hits};
   });
-  return {t0: performance.now(), phase:'beam', parts:full, met:{x:mx,y:my}, lines:[], dots:[]};
+  return {t0: performance.now(), phase:'beam', parts:full, met:{y:my,z:mz}, lines:[], dots:[], fx:[], pulses:[]};
 }
 
 const events = [];
@@ -339,13 +535,17 @@ function clearEventVisuals(ev){
   ev.lines.forEach(l => scene.remove(l));
   ev.dots.forEach(d => scene.remove(d));
   ev.lines = []; ev.dots = [];
+  (ev.fx||[]).forEach(f => { scene.remove(f.flash, f.ring, f.glow); f.flash.geometry.dispose(); f.ring.geometry.dispose(); f.mats.forEach(m => m.dispose()); });
+  ev.fx = [];
+  (ev.pulses||[]).forEach(p => { scene.remove(p.sp, p.line); p.mat.dispose(); p.line.geometry.dispose(); p.lineMat.dispose(); });
+  ev.pulses = [];
 }
 
 function buildTracks(ev){
   clearEventVisuals(ev);
   for (const p of ev.parts){
     if (p.type === 'nu'){
-      const dir = new THREE.Vector3(Math.cos(p.theta), Math.sin(p.theta), 0).normalize();
+      const dir = new THREE.Vector3(0, Math.cos(p.theta), Math.sin(p.theta)).normalize();
       const pts = [new THREE.Vector3(0,0,0), dir.multiplyScalar(1.1)];
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
       const mat = new THREE.LineDashedMaterial({color:p.color, dashSize:0.04, gapSize:0.06, transparent:true, opacity:0.7});
@@ -359,11 +559,11 @@ function buildTracks(ev){
     const geo = new THREE.BufferGeometry().setFromPoints(p.pts);
     geo.setDrawRange(0, 0);
     const mat = new THREE.LineBasicMaterial({
-      color: p.color,
+      color: new THREE.Color(p.color).multiplyScalar(1.6), // au-delà du seuil du bloom
       transparent: true,
-      opacity: 0.95
+      opacity: 1
     });
-    if (p.q === 0) mat.opacity = 0.75;
+    if (p.q === 0) mat.opacity = 0.9;
     const line = new THREE.Line(geo, mat);
     line.userData = {full: p.pts.length, type: p.type, neutral: p.q===0, track:true};
     scene.add(line);
@@ -378,16 +578,16 @@ function buildTracks(ev){
         new THREE.MeshBasicMaterial({color:p.color, transparent:true, opacity:0.9})
       );
       dot.position.copy(pt);
-      dot.userData = {t: (h.idx / p.pts.length) * TRACK_T};
+      dot.userData = {t: (h.idx / p.pts.length) * TRACK_T, layer: h.layer, pT: p.pT, type: p.type};
       dot.visible = false;
       scene.add(dot);
       ev.dots.push(dot);
     }
   }
-  if (ev.met.x || ev.met.y){
-    const m = Math.hypot(ev.met.x, ev.met.y);
+  if (ev.met.y || ev.met.z){
+    const m = Math.hypot(ev.met.y, ev.met.z);
     const L = Math.min(1.05, m/55);
-    const dir = new THREE.Vector3(ev.met.x, ev.met.y, 0).normalize().multiplyScalar(L);
+    const dir = new THREE.Vector3(0, ev.met.y, ev.met.z).normalize().multiplyScalar(L);
     const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), dir]);
     const mat = new THREE.LineDashedMaterial({color:0xe5e7eb, dashSize:0.07, gapSize:0.05, transparent:true, opacity:0.85});
     const line = new THREE.Line(geo, mat);
@@ -397,25 +597,316 @@ function buildTracks(ev){
   }
 }
 
+// ---------- Chaîne de données : dépôt -> datacenter -> stockage pour l'analyse ----------
+const DC_POS = new THREE.Vector3(0, -1.0, -2.6); // à côté du détecteur, posé sur le sol
+const dcGroup = new THREE.Group();
+dcGroup.position.copy(DC_POS);
+scene.add(dcGroup);
+
+// Sol de la caverne : plan sombre + grille, juste sous le détecteur
+const FLOOR_Y = -1.1;
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12),
+  new THREE.MeshBasicMaterial({color:0x030d07, side:THREE.DoubleSide}));
+floor.rotation.x = Math.PI / 2;
+floor.position.y = FLOOR_Y;
+scene.add(floor);
+const grid = new THREE.GridHelper(12, 48, 0x16a34a, 0x14532d);
+grid.position.y = FLOOR_Y + 0.005;
+scene.add(grid);
+const dcLeds = [];
+const rackMat = new THREE.MeshBasicMaterial({color:0x1e293b, transparent:true, opacity:0.9});
+const rackEdge = new THREE.LineBasicMaterial({color:0x22c55e, transparent:true, opacity:0.6});
+for (let i = 0; i < 5; i++){
+  const x = (i - 2) * 0.15;
+  const rackGeo = new THREE.BoxGeometry(0.11, 0.2, 0.1);
+  const rack = new THREE.Mesh(rackGeo, rackMat);
+  rack.position.set(x, 0, 0);
+  rack.add(new THREE.LineSegments(new THREE.EdgesGeometry(rackGeo), rackEdge));
+  dcGroup.add(rack);
+  const led = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), new THREE.MeshBasicMaterial({color:0x22c55e, transparent:true, opacity:0.25}));
+  led.position.set(x, 0.09, 0.052);
+  dcGroup.add(led);
+  dcLeds.push(led);
+}
+// Pluie de caractères façon Matrix, plaquée sur la face avant des baies
+const rainCv = document.createElement('canvas');
+rainCv.width = 128; rainCv.height = 256;
+const rainCtx = rainCv.getContext('2d');
+rainCtx.fillStyle = '#000';
+rainCtx.fillRect(0, 0, 128, 256);
+const rainTex = new THREE.CanvasTexture(rainCv);
+const rainMat = new THREE.MeshBasicMaterial({map: rainTex, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false});
+const rainDrops = Array.from({length: 16}, (_, i) => ({x: i * 8 + 2, y: Math.random() * 256, v: 2 + Math.random() * 3}));
+for (let i = 0; i < 5; i++){
+  const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.18), rainMat);
+  pl.position.set((i - 2) * 0.15, 0, 0.051);
+  dcGroup.add(pl);
+}
+function drawRain(){
+  rainCtx.fillStyle = 'rgba(0,0,0,0.12)';
+  rainCtx.fillRect(0, 0, 128, 256);
+  rainCtx.font = '10px monospace';
+  rainCtx.fillStyle = '#4ade80';
+  for (const d of rainDrops){
+    rainCtx.fillText(String.fromCharCode(0x30A0 + Math.floor(Math.random() * 96)), d.x, d.y);
+    d.y += d.v;
+    if (d.y > 256) d.y = 0;
+  }
+  rainTex.needsUpdate = true;
+}
+
+let storedCount = 0;
+
+// Chemin de câble : sort radialement du détecteur, longe l'enveloppe jusqu'à sa génératrice
+// inférieure, suit la coque arrondie vers le bas, puis court sur le sol jusqu'au datacenter.
+const CABLE_R = 1.03;       // le câble suit la surface extérieure de l'enveloppe
+const CABLE_SPEED = 12;      // unités de scène par seconde
+function envRadius(ax){     // rayon de la coque à l'abscisse |x| (même profil que l'enveloppe)
+  if (ax <= 1.2) return 1.0;
+  const u = (ax - 1.2) / 0.8;
+  return Math.max(0.25, Math.sqrt(Math.max(0, 1 - u*u)));
+}
+function cablePath(from){
+  const pts = [];
+  const sgn = from.x < 0 ? -1 : 1;
+  const x0 = from.x;
+  const th = Math.atan2(from.z, from.y);         // azimut autour de l'axe X
+  pts.push(from.clone());
+  pts.push(new THREE.Vector3(x0, CABLE_R*Math.cos(th), CABLE_R*Math.sin(th)));   // sortie radiale
+  // Arc sur l'enveloppe jusqu'à la génératrice inférieure (y = -R, z = 0)
+  let d = Math.PI - th;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  for (let i = 1; i <= 12; i++){
+    const a = th + d * i / 12;
+    pts.push(new THREE.Vector3(x0, CABLE_R*Math.cos(a), CABLE_R*Math.sin(a)));
+  }
+  // Longe la génératrice inférieure jusqu'à la fin du tonneau
+  const xs = sgn * 1.2;
+  for (let i = 1; i <= 8; i++) pts.push(new THREE.Vector3(x0 + (xs - x0) * i / 8, -CABLE_R, 0));
+  // Suit la coque arrondie vers le bas
+  for (let ax = 1.25; ax <= 2.0001; ax += 0.05){
+    pts.push(new THREE.Vector3(sgn * ax, -envRadius(ax) * 1.02, 0));
+  }
+  // Descend jusqu'au sol, puis court sur le sol jusqu'au datacenter
+  pts.push(new THREE.Vector3(sgn * 2.0, FLOOR_Y, 0));
+  pts.push(new THREE.Vector3(sgn * 2.0, FLOOR_Y, DC_POS.z));
+  pts.push(new THREE.Vector3(DC_POS.x, FLOOR_Y, DC_POS.z));
+  return pts;
+}
+function polyLen(pts){
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + pts[i].distanceTo(pts[i-1]));
+  return {cum, L: cum[cum.length - 1]};
+}
+function pointAlong(pts, cum, L, t){
+  const target = Math.min(1, Math.max(0, t)) * L;
+  let i = 1;
+  while (i < cum.length - 1 && cum[i] < target) i++;
+  const seg = (cum[i] - cum[i-1]) || 1e-9;
+  const k = Math.min(1, Math.max(0, (target - cum[i-1]) / seg));
+  return new THREE.Vector3().lerpVectors(pts[i-1], pts[i], k);
+}
+
+function spawnPulse(ev, from, color, info, now){
+  const pts = cablePath(from);
+  const {cum, L} = polyLen(pts);
+  const mat = new THREE.SpriteMaterial({map: glowTex, color: new THREE.Color(0x4ade80).multiplyScalar(2), transparent:true, opacity:1, depthWrite:false, blending:THREE.AdditiveBlending});
+  const sp = new THREE.Sprite(mat);
+  sp.scale.setScalar(0.05);
+  scene.add(sp);
+  const lineMat = new THREE.LineBasicMaterial({color:0x4ade80, transparent:true, opacity:0.25});
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat);
+  scene.add(line);
+  ev.pulses.push({t0: now, dur: Math.max(600, L / CABLE_SPEED * 1000), pts, cum, L, sp, mat, line, lineMat, info, arrived: false});
+}
+
+function updatePulses(ev, now, fade){
+  for (const p of ev.pulses){
+    const a = Math.min(1, (now - p.t0) / p.dur);
+    p.lineMat.opacity = 0.25 * fade;
+    if (a < 1){
+      p.sp.visible = true;
+      p.sp.position.copy(pointAlong(p.pts, p.cum, p.L, a));
+      p.mat.opacity = fade;
+    } else {
+      p.sp.visible = false;
+      if (!p.arrived){ p.arrived = true; onArrive(p.info); }
+    }
+  }
+}
+
+function onArrive(info){
+  play(sndBlip);
+  const led = dcLeds[Math.floor(Math.random() * dcLeds.length)];
+  led.material.opacity = 1;
+  storedCount++;
+  const el = document.getElementById('store');
+  el.textContent = `Stocké #${storedCount} → /analysis/run.root | evt=${info.evt} couche=${info.layer} type=${info.type} pT=${info.pT.toFixed(1)} GeV t=${info.t.toFixed(2)} ns`;
+}
+
+// Effets de dépôt : éclat + onde de choc attachés à l'événement.
+// Ils s'allument à l'impact puis restent visibles tant que les trajectoires,
+// et s'éteignent avec elles (voir updateFx).
+const glowTex = (() => {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.3, 'rgba(255,255,255,0.45)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(cv);
+})();
+
+function makeFx(ev, pos, color, o, now){
+  const c = new THREE.Color(color).multiplyScalar(o.bright); // au-delà du seuil du bloom
+  const flashMat = new THREE.MeshBasicMaterial({color:c, transparent:true, opacity:1, depthWrite:false});
+  const flash = new THREE.Mesh(new THREE.SphereGeometry(o.r0, 16, 16), flashMat);
+  const ringMat = new THREE.MeshBasicMaterial({color:c, transparent:true, opacity:1, side:THREE.DoubleSide, depthWrite:false, blending:THREE.AdditiveBlending});
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64), ringMat);
+  ring.rotation.y = Math.PI / 2; // onde de choc dans le plan transverse (YZ)
+  if (pos){ flash.position.copy(pos); ring.position.copy(pos); }
+  flash.scale.setScalar(1 + o.grow);
+  ring.scale.setScalar(o.rMin);
+  scene.add(flash, ring);
+  // Lueur locale : sprite radial additif, taille fixe en unités monde (pas de bloom écran)
+  const glowMat = new THREE.SpriteMaterial({map: glowTex, color: new THREE.Color(color), transparent:true, opacity:1, depthWrite:false, blending:THREE.AdditiveBlending});
+  const glow = new THREE.Sprite(glowMat);
+  glow.scale.setScalar(o.glow);
+  if (pos) glow.position.copy(pos);
+  scene.add(glow);
+  const fx = {t0: now, dur: o.dur, grow: o.grow, rMin: o.rMin, rMax: o.rMax, flash, ring, glow, glowBase: o.glow, mats: [flashMat, ringMat, glowMat]};
+  ev.fx.push(fx);
+  return fx;
+}
+
+// Impact central
+function spawnImpact(ev, now){
+  makeFx(ev, null, 0xdbeafe, {bright:2, r0:0.008, grow:0.3, rMin:0.01, rMax:0.03, dur:400, glow:0.16}, now);
+}
+
+// Dépôt dans une couche
+function spawnHit(ev, pos, color, now){
+  makeFx(ev, pos, color, {bright:2, r0:0.008, grow:0.6, rMin:0.02, rMax:0.05, dur:250, glow:0.05}, now);
+}
+
+// Met à jour les effets d'un événement : expansion initiale, puis halo qui suit le fondu des trajectoires
+function updateFx(ev, now, fade){
+  for (const f of ev.fx){
+    const a = Math.min(1, (now - f.t0) / f.dur);
+    f.flash.scale.setScalar(1 + f.grow * (1 - a));
+    f.flash.material.opacity = (0.6 + 0.4 * (1 - a)) * fade;
+    f.ring.scale.setScalar(f.rMin + (f.rMax - f.rMin) * Math.sqrt(a));
+    f.ring.material.opacity = (0.5 + 0.4 * (1 - a)) * fade;
+    f.glow.scale.setScalar(f.glowBase * (1 + 0.3 * (1 - a)));
+    f.glow.material.opacity = (0.55 + 0.3 * (1 - a)) * fade;
+  }
+}
+
+// ---------- Sons synthétisés (Web Audio, sans fichiers externes) ----------
+let audioCtx = null, masterGain = null, noiseBuf = null, soundOn = true, lastHitSnd = 0;
+function ensureAudio(){
+  if (!audioCtx){
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.5;
+    masterGain.connect(audioCtx.destination);
+    noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+function play(fn){ if (soundOn && audioCtx && audioCtx.state === 'running') fn(); }
+function tone(freq, dur, type, vol, f2 = null, when = 0){
+  const t = audioCtx.currentTime + when;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(masterGain);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol, freq, q, f2 = null){
+  const t = audioCtx.currentTime;
+  const src = audioCtx.createBufferSource();
+  src.buffer = noiseBuf;
+  const f = audioCtx.createBiquadFilter();
+  f.type = 'bandpass';
+  f.frequency.setValueAtTime(freq, t);
+  if (f2) f.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  f.Q.value = q;
+  const g = audioCtx.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(masterGain);
+  src.start(t); src.stop(t + dur + 0.02);
+}
+// Faisceaux qui approchent : souffle qui monte
+function sndBeam(){ noise(0.45, 0.25, 200, 0.8, 2000); }
+// Collision : coup grave + éclat
+function sndCollision(){
+  tone(120, 0.5, 'sine', 0.6, 40);
+  noise(0.35, 0.5, 1500, 0.5, 300);
+  tone(1800, 0.25, 'triangle', 0.12, 900);
+}
+// Dépôt dans un détecteur : le son dépend de la couche ET du type de particule
+function sndHit(layer, pT, type){
+  const now = performance.now();
+  if (now - lastHitSnd < 30) return; // évite la saturation quand beaucoup de dépôts arrivent ensemble
+  lastHitSnd = now;
+  const v = 0.12 + Math.min(0.2, (pT || 20) / 200);
+  if (layer === 'vtx'){
+    tone(2400, 0.04, 'square', v * 0.35);                       // trace fine : clic net
+  } else if (layer === 'trk'){
+    tone(900, 0.09, 'sine', v, 1800);                           // chirp : particule chargée
+  } else if (layer === 'ecal'){
+    if (type === 'e'){                                          // électron : gerbe, cascade de tons rapides
+      [1200, 1600, 2100, 2800].forEach((f, i) => tone(f, 0.12, 'sine', v * 0.6, null, i * 0.02));
+    } else {                                                    // photon : cloche douce, sans trace
+      [660, 990].forEach((f, i) => tone(f, 0.7, 'sine', v * 0.4 / (i + 1)));
+    }
+  } else if (layer === 'hcal'){
+    if (type === 'mu'){                                         // muon au minimum d'ionisation : léger tic
+      tone(700, 0.04, 'triangle', v * 0.25);
+    } else if (type === 'n'){                                   // hadron neutre : grave et long
+      tone(60, 0.4, 'sine', v * 1.5, 35); noise(0.2, v * 0.8, 250, 1.2);
+    } else {                                                    // pion chargé : impact sourd
+      tone(90, 0.25, 'sine', v * 1.4, 40); noise(0.12, v, 400, 1);
+    }
+  } else if (layer === 'mu'){
+    tone(300, 0.5, 'sawtooth', v * 0.4, 70);                    // chambres à muons : souffle grave
+  }
+}
+// Arrivée d'une donnée dans le datacenter : petit bip
+function sndBlip(){ tone(1500, 0.05, 'sine', 0.08); }
+
+// Déverrouillage audio au premier geste de l'utilisateur
+addEventListener('pointerdown', ensureAudio, {passive: true});
+document.getElementById('snd').addEventListener('change', e => { soundOn = e.target.checked; if (soundOn) ensureAudio(); });
+
 function updateEvent(ev, now){
   const age = now - ev.t0;
   if (age > LIFE){ clearEventVisuals(ev); return false; }
 
   if (ev.phase === 'beam'){
+    if (!ev.sndBeam){ ev.sndBeam = true; play(sndBeam); }
     const t = Math.min(1, age / BEAM_T);
     const ease = t*t*(3-2*t);
     pL.visible = pR.visible = true;
     pL.position.set(-2.2 + 2.2*ease, 0, 0);
     pR.position.set( 2.2 - 2.2*ease, 0, 0);
-    ip.scale.setScalar(1 + Math.sin(t*Math.PI)*2);
     if (t >= 1){
       ev.phase = 'tracks';
       pL.visible = pR.visible = false;
-      ip.scale.setScalar(1);
-      const flash = new THREE.PointLight(0xffffff, 4, 3);
-      scene.add(flash);
-      setTimeout(() => scene.remove(flash), 180);
       buildTracks(ev);
+      spawnImpact(ev, now);
+      play(sndCollision);
       sayLia(ev);
       showStats(ev);
     }
@@ -424,36 +915,39 @@ function updateEvent(ev, now){
 
   const trackAge = age - BEAM_T;
   const prog = Math.min(1, trackAge / TRACK_T);
-  const fade = age > LIFE - 1800 ? Math.max(0, (LIFE - age)/1800) : 1;
+  const fade = age > LIFE - 900 ? Math.max(0, (LIFE - age)/900) : 1;
+  updateFx(ev, now, fade);
+  updatePulses(ev, now, fade);
 
   for (const line of ev.lines){
     if (line.userData && line.userData.full){
-      line.material.opacity = fade * (line.userData.neutral ? 0.7 : 0.95);
+      line.material.opacity = fade * (line.userData.neutral ? 0.9 : 1);
       line.geometry.setDrawRange(0, Math.max(2, Math.floor(line.userData.full * prog)));
     } else {
       line.material.opacity = fade * 0.8;
     }
   }
+  // Dépôts dans les couches : un petit flash localisé, déclenché une fois à l'arrivée de la particule
   for (const d of ev.dots){
-    const ht = d.userData.t;
-    if (trackAge < ht){ d.visible = false; continue; }
-    d.visible = true;
-    const a = 1 - (trackAge - ht)/1200;
-    d.material.opacity = Math.max(0, a) * fade;
+    if (d.userData.fired || trackAge < d.userData.t) continue;
+    d.userData.fired = true;
+    play(() => sndHit(d.userData.layer, d.userData.pT, d.userData.type));
+    spawnHit(ev, d.position, d.material.color, now);
+    spawnPulse(ev, d.position.clone(), d.material.color,
+      {evt: ev.num, layer: d.userData.layer, type: TYPES[d.userData.type].n, pT: d.userData.pT, t: d.userData.t/100}, now);
   }
   return true;
 }
 
 function sayLia(ev){
   const types = new Set(ev.parts.map(p => p.type));
-  let pool;
-  if (types.has('mu')) pool = ["Un muon a traversé tout le détecteur. Une ténacité que tu n’as jamais montrée pour finir un livre."];
-  else if (types.has('nu')) pool = ["Un neutrino s’est enfui sans trace. Plus discret que toi quand tu évites une conversation difficile."];
-  else if (modeEl.value === 'jet') pool = ["Un jet de quarks : une cascade. Toi, une seule idée te suffit à t’essouffler."];
-  else if (types.has('g')) pool = ["Des photons stoppés net dans l’ECAL. Au moins eux savent s’arrêter."];
-  else pool = ["Trajectoires courbées par 4 teslas. Toi, un simple aimant de frigo te désoriente."];
-  const end = ["L’avenir appartient à ceux qui comprennent la physique. Toi, tu as encore le temps… techniquement."];
-  document.getElementById('lia').textContent = `Lia : « ${pick(pool)} ${pick(end)} »`;
+  let line;
+  if (types.has('mu')) line = "Un muon traverse tout. Lui, au moins, va jusqu'au bout.";
+  else if (types.has('nu')) line = "Un neutrino s'enfuit sans trace. Discret, comme toi en réunion.";
+  else if (modeEl.value === 'jet') line = "Une cascade de particules. Toi, une idée te suffit à t'essouffler.";
+  else if (types.has('g')) line = "Des photons stoppés net dans l'ECAL. Eux savent s'arrêter.";
+  else line = "Trajectoires courbées à 4 teslas. Un aimant de frigo te suffirait.";
+  document.getElementById('lia').textContent = `Lia : « ${line} »`;
 }
 
 function showStats(ev){
@@ -463,13 +957,14 @@ function showStats(ev){
     counts[key] = (counts[key]||0)+1;
   }
   const list = Object.entries(counts).map(([k,v])=>`${v} ${k}`).join(', ');
-  const met = Math.round(Math.hypot(ev.met.x, ev.met.y));
+  const met = Math.round(Math.hypot(ev.met.y, ev.met.z));
   document.getElementById('stats').textContent =
     `Événement n°${evCount} · ${ev.parts.length} particules (${list}) · E_T manquante ≈ ${met} GeV`;
 }
 
 function fire(){
   const ev = genEvent();
+  ev.num = evCount + 1;
   events.push(ev);
   if (events.length > 8){
     const old = events.shift();
@@ -478,7 +973,6 @@ function fire(){
   evCount++;
 }
 
-document.getElementById('fire').addEventListener('click', fire);
 renderer.domElement.addEventListener('click', e => {
   if (e.detail === 1) fire();
 });
@@ -501,6 +995,7 @@ function resize(){
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
+  composer.setSize(w, h);
 }
 addEventListener('resize', resize);
 resize();
@@ -508,18 +1003,19 @@ resize();
 function animate(now){
   requestAnimationFrame(animate);
   controls.update();
+  dcLeds.forEach(l => { l.material.opacity = Math.max(0.25, l.material.opacity - 0.02); });
+  drawRain();
 
   for (let i=events.length-1; i>=0; i--){
     if (!updateEvent(events[i], now)) events.splice(i,1);
   }
 
-  if (auto && now - lastAuto > 2500){
+  if (auto && events.length === 0 && now - lastAuto > 800){
     lastAuto = now;
     fire();
   }
 
-  detGroup.rotation.z += 0.0008;
-  renderer.render(scene, camera);
+  composer.render();
 }
 requestAnimationFrame(animate);
 setTimeout(fire, 600);
