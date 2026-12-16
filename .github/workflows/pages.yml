@@ -23,13 +23,13 @@ jobs:
 
       - name: Assemble site
         run: |
-          mkdir -p site/secretnumbers site/flappyhamster site/happytaxi site/spinball site/fractalexplorer site/gameoflife site/coursevoiture
+          mkdir -p site/secretnumbers site/flappyhamster site/happytaxi site/spinball site/fractalexplorer site/gameoflife site/bouboule site/coursevoiture
           cp secretnumbers/index.html site/secretnumbers/index.html
           cp happytaxi/index.html site/happytaxi/index.html
           cp spinball/index.html site/spinball/index.html
           cp fractalexplorer/index.html site/fractalexplorer/index.html
           cp gameoflife/index.html site/gameoflife/index.html
-          cp bouboule/index.html site/bouboule/index.html
+          cp -R bouboule/. site/bouboule/
           cp queltrucmanque/index.html site/queltrucmanque/index.html
           cp flappyhamster/index.html site/flappyhamster/index.html
           cp flappyhamster/flappy_hamster_music.mp3 site/flappyhamster/flappy_hamster_music.mp3
