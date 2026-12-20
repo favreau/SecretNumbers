@@ -37,6 +37,8 @@ jobs:
           cp -R coursevoiture/. site/coursevoiture/
           mkdir -p site/cordesarelier
           cp cordesarelier/index.html cordesarelier/manifest.json cordesarelier/icon.svg cordesarelier/sw.js site/cordesarelier/
+          mkdir -p site/fabriquedesgeants
+          cp fabriquedesgeants/index.html fabriquedesgeants/manifest.json fabriquedesgeants/icon.svg fabriquedesgeants/sw.js site/fabriquedesgeants/
           cp index.html site/index.html
 
       - name: Upload Pages artifact

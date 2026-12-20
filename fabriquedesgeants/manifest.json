@@ -1,0 +1,11 @@
+{
+  "name": "Nazaré · la fabrique des géants",
+  "short_name": "Nazaré",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#06121c",
+  "theme_color": "#06121c",
+  "icons": [{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
