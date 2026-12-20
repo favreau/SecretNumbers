@@ -35,6 +35,8 @@ jobs:
           cp flappyhamster/flappy_hamster_music.mp3 site/flappyhamster/flappy_hamster_music.mp3
           cp flappyhamster/flappy_hamster_intro.mp3 site/flappyhamster/flappy_hamster_intro.mp3
           cp -R coursevoiture/. site/coursevoiture/
+          mkdir -p site/cordesarelier
+          cp cordesarelier/index.html cordesarelier/manifest.json cordesarelier/icon.svg cordesarelier/sw.js site/cordesarelier/
           cp index.html site/index.html
 
       - name: Upload Pages artifact

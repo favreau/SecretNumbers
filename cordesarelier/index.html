@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#05070f">
+<title>Cordes à relier</title>
+<meta name="claude:search" content="Puzzle façon Flow Free : relie les paires de points de même couleur avec des chemins épais sur une grille, sans croisement. 100 niveaux générés, style squishy kawaii.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg,#05070f);color:var(--text,#bff6ff);font-family:"Consolas","Courier New",monospace;}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.12) 0 1px,transparent 1px 3px);}
+canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;display:block;}
+#themes{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:0;right:0;display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:0 8px;}
+#themes button{padding:7px 10px;font-size:12px;border-radius:6px;background:rgba(0,0,0,.35);color:var(--text,#bff6ff);border:1px solid var(--accent,#00e5ff);}
+#themes button.on{background:var(--accent,#00e5ff);color:#111;}
+#info{position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);left:16px;right:16px;pointer-events:none;font-size:14px;line-height:1.5;text-shadow:0 0 8px var(--accent,#00e5ff);}
+#info b{font-size:17px;letter-spacing:3px;text-transform:uppercase;color:var(--accent,#00e5ff);}
+#bar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;justify-content:center;gap:10px;}
+button{padding:12px 20px;border:1px solid var(--accent,#00e5ff);border-radius:6px;background:rgba(0,0,0,.4);color:var(--accent,#00e5ff);font:inherit;font-size:14px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;}
+button:active{opacity:.7;}
+button[hidden]{display:none;}
+#next{background:var(--accent,#00e5ff);color:#111;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="themes"></div>
+<div id="info"><b id="title"></b><br><span id="hint"></span></div>
+<div id="bar">
+  <button id="restart">Recommencer</button>
+  <button id="next" hidden>Niveau suivant</button>
+</div>
+
+<script>
+const TOTAL = 100;
+let COLORS = ['#ff2e88', '#00e5ff', '#ffe600', '#39ff88', '#b45cff', '#ff7a00', '#00ffd5', '#ff5ad9'];
+
+const THEMES = {
+  futur: { bg: ['#05070f', '#0b1030', '#1a0736'], panel: 'rgba(8,16,42,0.85)', tileA: '#0f1a40', tileB: '#0c1535', line: '#00e5ff26', glow: '#00e5ff', btn: '#00e5ff', text: '#bff6ff', deco: null,
+    colors: ['#ff2e88', '#00e5ff', '#ffe600', '#39ff88', '#b45cff', '#ff7a00', '#00ffd5', '#ff5ad9'] },
+  noel: { bg: ['#0b2a1f', '#13402e', '#2a0d12'], panel: 'rgba(20,40,30,0.85)', tileA: '#173a2c', tileB: '#133024', line: '#ffd86b55', glow: '#ff4d4d', btn: '#ffd86b', text: '#eafff3', deco: ['🐑', '🐄', '⭐', '👼', '🎄'],
+    colors: ['#ff4d4d', '#34d399', '#ffd86b', '#ffffff', '#60a5fa', '#f472b6', '#fb923c', '#a3e635'] },
+  paques: { bg: ['#fdf2ff', '#ffe9f5', '#e6fff5'], panel: 'rgba(255,255,255,0.8)', tileA: '#fff5fb', tileB: '#f3fff9', line: '#c4b5fd88', glow: '#ffb3d9', btn: '#a78bfa', text: '#5b3a7a', deco: ['🐣', '🥚', '🌷'],
+    colors: ['#f472b6', '#60a5fa', '#fbbf24', '#34d399', '#a78bfa', '#fb7185', '#38bdf8', '#84cc16'] },
+  galette: { bg: ['#2b1a0a', '#4a2a10', '#1a0f05'], panel: 'rgba(60,35,15,0.85)', tileA: '#4a2c12', tileB: '#3d2410', line: '#ffd45a55', glow: '#ffd45a', btn: '#ffd45a', text: '#ffe9b0', deco: ['👑', '⭐', '✨'],
+    colors: ['#ffd45a', '#f59e0b', '#fde68a', '#fb7185', '#86efac', '#93c5fd', '#c084fc', '#fdba74'] },
+  anniv: { bg: ['#fff4fb', '#eef7ff', '#fffbe6'], panel: 'rgba(255,255,255,0.85)', tileA: '#fff0fa', tileB: '#f0f8ff', line: '#f9a8d488', glow: '#f472b6', btn: '#f472b6', text: '#7a2c57', deco: ['🎈', '🎉', '🎂', '🎁'],
+    colors: ['#f43f5e', '#3b82f6', '#eab308', '#22c55e', '#a855f7', '#f97316', '#06b6d4', '#ec4899'] },
+  halloween: { bg: ['#0d0500', '#1f0b00', '#120018'], panel: 'rgba(30,12,2,0.85)', tileA: '#241006', tileB: '#1d0c04', line: '#ff7a1a55', glow: '#ff7a1a', btn: '#ff7a1a', text: '#ffd7b0', deco: ['🎃', '🦇', '👻', '🕸️'],
+    colors: ['#ff7a1a', '#a3e635', '#a855f7', '#fde047', '#f43f5e', '#22d3ee', '#fb923c', '#84cc16'] },
+};
+let THEME = THEMES.futur;
+let THEME_KEY = 'futur';
+const DOT_STYLE = { futur: 'orb', noel: 'bauble', paques: 'egg', galette: 'coin', anniv: 'balloon', halloween: 'pumpkin' };
+function setTheme(key) {
+  THEME_KEY = THEMES[key] ? key : 'futur';
+  THEME = THEMES[THEME_KEY];
+  COLORS = THEME.colors;
+  try { localStorage.setItem('cordes-theme', key); } catch (e) {}
+  const root = document.documentElement.style;
+  root.setProperty('--accent', THEME.btn);
+  root.setProperty('--text', THEME.text);
+  root.setProperty('--bg', THEME.bg[1]);
+  document.querySelectorAll('#themes button').forEach(b => b.classList.toggle('on', b.dataset.t === key));
+  resetMascots();
+  resetLayer();
+}
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, DPR, n = 4, cs = 1, ox = 0, oy = 0, t = 0;
+const K = Math.SQRT1_2; // inclinaison à 45 degrés : le plateau est écrasé verticalement
+const SQ = Math.SQRT1_2; // rotation à 45 degrés autour de l'axe vertical : le plateau est en losange
+let CX = 0, CY = 0;
+let doneSeen = [];
+let cur = null, owner = [], playerPaths = [], drag = null, unlocked = 0, level = 0, fx = [], won = false, bear = null, lastAct = 0, lastC = -1, stress = 0;
+const STRESS_MAX = 12;
+
+function mulberry32(a) {
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let x = Math.imul(a ^ a >>> 15, 1 | a);
+    x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
+}
+
+/* ---------- Génération : chaque niveau a une solution par construction ---------- */
+function tryGen(rnd, size, P, full) {
+  const N = size * size, occ = new Array(N).fill(-1), pairs = [];
+  const nb = i => {
+    const r = Math.floor(i / size), c = i % size, out = [];
+    if (r > 0) out.push(i - size); if (r < size - 1) out.push(i + size);
+    if (c > 0) out.push(i - 1); if (c < size - 1) out.push(i + 1);
+    return out;
+  };
+  const freeN = i => nb(i).filter(j => occ[j] < 0);
+  const avg = N / P;
+  let covered = 0;
+  for (;;) {
+    if (full && covered === N) break;
+    if (!full && pairs.length >= P) break;
+    if (pairs.length >= 8) return null;
+    const starts = [];
+    for (let i = 0; i < N; i++) if (occ[i] < 0 && freeN(i).length > 0) starts.push(i);
+    if (!starts.length) { if (full) return null; break; }
+    const s0 = starts[Math.floor(rnd() * starts.length)];
+    const id = pairs.length, path = [s0];
+    occ[s0] = id;
+    const target = Math.max(2, Math.round(avg * (0.6 + 0.8 * rnd())));
+    while (path.length < target) {
+      const opts = freeN(path[path.length - 1]);
+      if (!opts.length) break;
+      let pick;
+      if (rnd() < 0.7) {
+        // préfère les cases presque bouchées : évite de laisser des cases isolées
+        let best = Infinity;
+        opts.forEach(j => { best = Math.min(best, freeN(j).length); });
+        const cand = opts.filter(j => freeN(j).length === best);
+        pick = cand[Math.floor(rnd() * cand.length)];
+      } else pick = opts[Math.floor(rnd() * opts.length)];
+      path.push(pick); occ[pick] = id;
+    }
+    pairs.push({ a: path[0], b: path[path.length - 1] });
+    covered += path.length;
+  }
+  if (full && covered !== N) return null;
+  return pairs.length >= 2 ? pairs : null;
+}
+
+function gen(k) {
+  const rnd = mulberry32(k * 104729 + 3);
+  const size = Math.min(4 + Math.floor(k / 10), 9);
+  const P = Math.min(2 + Math.floor(k / 8), 8);
+  for (let i = 0; i < 600; i++) {
+    const pairs = tryGen(rnd, size, P, true);
+    if (pairs) return { n: size, pairs, full: true };
+  }
+  for (let i = 0; i < 600; i++) {
+    const pairs = tryGen(rnd, size, P, false);
+    if (pairs) return { n: size, pairs, full: false };
+  }
+  return { n: size, pairs: [], full: false };
+}
+
+/* ---------- Niveau ---------- */
+function setLevel(k) {
+  level = k;
+  cur = gen(k);
+  n = cur.n;
+  playerPaths = cur.pairs.map(() => null);
+  owner = new Array(n * n).fill(-1);
+  drag = null; fx = []; won = false; doneSeen = []; bear = null; lastAct = t; lastC = -1; stress = 0;
+  layout();
+  document.getElementById('title').textContent = 'Niveau ' + (k + 1) + ' sur ' + TOTAL;
+  document.getElementById('hint').textContent = 'Glisse depuis un point pour tracer un chemin jusqu\u2019au point de même couleur. Les chemins ne se croisent jamais.';
+  document.getElementById('next').hidden = true;
+  const wb = document.getElementById('winBtn');
+  if (wb) wb.hidden = true;
+  updateHint();
+}
+
+function dotOf(i) {
+  for (let p = 0; p < cur.pairs.length; p++) if (cur.pairs[p].a === i || cur.pairs[p].b === i) return p;
+  return -1;
+}
+function rebuildOwner() {
+  owner.fill(-1);
+  playerPaths.forEach((p, c) => { if (p) p.forEach(i => owner[i] = c); });
+}
+function isDone(c) {
+  const p = playerPaths[c], q = cur.pairs[c];
+  if (!p || p.length < 2) return false;
+  return (p[0] === q.a && p[p.length - 1] === q.b) || (p[0] === q.b && p[p.length - 1] === q.a);
+}
+function adj(a, b) {
+  return Math.abs(Math.floor(a / n) - Math.floor(b / n)) + Math.abs(a % n - b % n) === 1;
+}
+function cellAt(x, y) {
+  const c = Math.floor((x - CX) / cs + n / 2), r = Math.floor((y - CY) / cs + n / 2);
+  if (c < 0 || r < 0 || c >= n || r >= n) return -1;
+  return r * n + c;
+}
+
+/* ---------- Saisie ---------- */
+cv.addEventListener('pointerdown', e => {
+  if (won) { goNext(); return; }
+  if (!cur || bear) return;
+  const i = cellAt(e.clientX, e.clientY);
+  if (i < 0) return;
+  let c = dotOf(i);
+  if (c >= 0) {
+    playerPaths[c] = [i];
+  } else if (owner[i] >= 0) {
+    const p = playerPaths[owner[i]];
+    if (p[p.length - 1] !== i || isDone(owner[i])) return;
+    c = owner[i];
+  } else return;
+  drag = { c };
+  lastAct = t; lastC = c;
+  rebuildOwner();
+  cv.setPointerCapture(e.pointerId);
+});
+
+cv.addEventListener('pointermove', e => {
+  if (!drag || bear || !playerPaths[drag.c]) return;
+  lastAct = t; lastC = drag.c;
+  const i = cellAt(e.clientX, e.clientY);
+  if (i < 0) return;
+  const p = playerPaths[drag.c];
+  const last = p[p.length - 1];
+  if (i === last || !adj(i, last)) return;
+  if (p.length >= 2 && i === p[p.length - 2]) { p.pop(); rebuildOwner(); return; }
+  if (isDone(drag.c) || p.includes(i)) return;
+  const d = dotOf(i);
+  if (d >= 0 && d !== drag.c) return;
+  if (owner[i] >= 0 && owner[i] !== drag.c) return;
+  p.push(i);
+  rebuildOwner();
+  checkWin();
+  updateHint();
+});
+
+const release = () => { drag = null; checkWin(); updateHint(); };
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', release);
+
+function updateHint() {
+  if (won || !cur) return;
+  const empty = owner.filter(v => v < 0).length;
+  document.getElementById('hint').textContent = cur.full && empty > 0
+    ? 'Il reste ' + empty + ' case(s) vide(s) : remplis toute la grille.'
+    : 'Glisse depuis un point pour tracer un chemin jusqu\u2019au point de même couleur. Les chemins ne se croisent jamais.';
+}
+
+// Petites étincelles à chaque case ajoutée au tracé, pour que chaque geste soit joyeux
+function sparkCell(i, col) {
+  const [x, y] = center(i);
+  for (let k = 0; k < 3; k++) {
+    const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 2;
+    fx.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 1, life: 0.6, c: col });
+  }
+}
+const WORDS = ['Super !', 'Trop bien !', 'Joli !', 'Génial !', 'Bravo !'];
+function celebrateThread(c) {
+  const p = playerPaths[c];
+  const list = THEME.deco || ['✦', '●', '◆'];
+  p.forEach((i, k) => {
+    if (k % 2) return;
+    const [x, y] = center(i);
+    fx.push({ x, y, vx: (Math.random() - 0.5) * 3, vy: -2 - Math.random() * 3, life: 1.2, g: list[(c + k) % list.length] });
+  });
+  const [mx, my] = center(p[Math.floor(p.length / 2)]);
+  fx.push({ x: mx, y: my - cs * 0.4, vx: 0, vy: -1.5, life: 1.4, txt: WORDS[c % WORDS.length], c: COLORS[c] });
+  beep(480 + c * 70, 0.15);
+}
+function celebratePairs() {
+  cur.pairs.forEach((q, c) => {
+    const done = isDone(c);
+    doneSeen[c] = done;
+  });
+}
+function burstGlyphs(x, y) {
+  const list = THEME.deco || ['✦', '●', '◆'];
+  for (let k = 0; k < 14; k++) {
+    const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 4;
+    fx.push({ x, y, vx: Math.cos(a) * s, vy: -Math.abs(Math.sin(a)) * s - 2, life: 1, g: list[k % list.length] });
+  }
+}
+
+function checkWin() {
+  if (won || !cur) return;
+  celebratePairs();
+  if (!cur.pairs.every((_, c) => isDone(c))) return;
+  if (cur.full && owner.some(v => v < 0)) return;
+  won = true;
+  document.getElementById('hint').textContent = 'Bravo ! Grille remplie, tous les chemins sont reliés.';
+  document.getElementById('next').hidden = false;
+  let wb = document.getElementById('winBtn');
+  if (!wb) {
+    wb = document.createElement('button');
+    wb.id = 'winBtn';
+    wb.textContent = 'Niveau suivant \u279C';
+    wb.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;background:var(--accent,#00e5ff);color:#111;font-size:18px;padding:18px 30px;border-radius:6px;';
+    wb.addEventListener('click', goNext);
+    document.body.appendChild(wb);
+  }
+  wb.hidden = false;
+  if (level + 1 > unlocked) {
+    unlocked = level + 1;
+    try { localStorage.setItem('cordes-u', String(unlocked)); } catch (e) {}
+  }
+}
+
+document.getElementById('restart').addEventListener('click', () => setLevel(level));
+document.getElementById('next').addEventListener('click', goNext);
+
+function goNext() {
+  if (level + 1 < TOTAL) setLevel(level + 1);
+  else document.getElementById('hint').textContent = 'Tu as relié les 100 niveaux. Champion !';
+}
+
+/* ---------- Dessin ---------- */
+function layout() {
+  W = innerWidth; H = innerHeight;
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  cv.width = W * DPR; cv.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  cs = Math.min(W * 0.9 / n, H * 0.7 / n);
+  CX = W / 2;
+  CY = H / 2 + 20;
+}
+addEventListener('resize', () => { if (cur) layout(); });
+
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+// Projection : le plateau est tourné de 45 degrés puis incliné à 45 degrés.
+// Les objets posés sont surélevés (z), ce qui les fait monter à l'écran.
+function mp(c, r, z) {
+  return [CX + (c - n / 2) * cs, CY + (r - n / 2) * cs];
+}
+function P(i, z) {
+  return mp(i % n + 0.5, Math.floor(i / n) + 0.5, z);
+}
+function center(i) {
+  return P(i, 0.25);
+}
+function quad(c0, r0, c1, r1, z) {
+  ctx.beginPath();
+  [[c0, r0], [c1, r0], [c1, r1], [c0, r1]].forEach(([c, r], k) => {
+    const [x, y] = mp(c, r, z);
+    if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  });
+  ctx.closePath();
+}
+function strokePath(p, w, style, dx = 0, dy = 0) {
+  ctx.beginPath();
+  p.forEach((i, k) => {
+    const [x, y] = center(i);
+    if (k) ctx.lineTo(x + dx, y + dy); else ctx.moveTo(x + dx, y + dy);
+  });
+  ctx.lineWidth = w; ctx.strokeStyle = style;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.stroke();
+}
+
+const BUB = Array.from({ length: 18 }, (_, i) => ({
+  x: Math.random(), y: Math.random(), r: 20 + Math.random() * 60,
+  sp: 0.02 + Math.random() * 0.05, ph: Math.random() * 6,
+  col: ['#00e5ff22', '#b45cff22', '#ff2e8822', '#39ff8822'][i % 4],
+}));
+
+function drawBG() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, THEME.bg[0]); g.addColorStop(0.55, THEME.bg[1]); g.addColorStop(1, THEME.bg[2]);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  const rg = ctx.createRadialGradient(W / 2, H * 0.4, 0, W / 2, H * 0.4, Math.max(W, H) * 0.6);
+  rg.addColorStop(0, THEME.glow + '33'); rg.addColorStop(1, THEME.glow + '00');
+  ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+  const f = v => ((v % 1) + 1) % 1;
+  for (const b of BUB) {
+    let x, y, rot = 0, alpha = 0.35, glyph = null;
+    const pick = THEME.deco ? THEME.deco[Math.floor(b.ph * 10) % THEME.deco.length] : null;
+    switch (THEME_KEY) {
+      case 'noel':        // neige qui tombe doucement
+        x = f(b.x + Math.sin(t * 0.2 + b.ph) * 0.02) * W;
+        y = f(b.y + t * b.sp * 0.05) * H;
+        glyph = pick; rot = Math.sin(t * 0.5 + b.ph) * 0.3;
+        break;
+      case 'anniv':       // confettis qui tombent en tournoyant
+        x = f(b.x + Math.sin(t * 0.25 + b.ph) * 0.03) * W;
+        y = f(b.y + t * b.sp * 0.08) * H;
+        glyph = pick; rot = t * b.sp * 0.6 + b.ph;
+        break;
+      case 'halloween':   // chauves-souris et fantômes qui traversent l'écran
+        x = f(b.x + t * b.sp * 0.03) * W;
+        y = b.y * H * 0.8 + Math.sin(t * 0.4 + b.ph) * 20;
+        glyph = pick; rot = Math.sin(t * 0.6 + b.ph) * 0.2;
+        break;
+      case 'galette':     // paillettes dorées qui scintillent
+        x = b.x * W; y = b.y * H;
+        alpha = 0.15 + 0.35 * Math.max(0, Math.sin(t * 0.5 + b.ph));
+        glyph = pick; rot = b.ph;
+        break;
+      case 'paques':      // petites choses qui flottent vers le haut
+        x = f(b.x + Math.sin(t * 0.2 + b.ph) * 0.03) * W;
+        y = f(b.y - t * b.sp * 0.04) * H;
+        glyph = pick; rot = Math.sin(t * 0.4 + b.ph) * 0.2;
+        break;
+      default:            // futur : bulles lumineuses
+        x = f(b.x + Math.sin(t * b.sp + b.ph) * 0.05) * W;
+        y = f(b.y - t * b.sp * 0.5) * H;
+    }
+    if (glyph) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y); ctx.rotate(rot);
+      ctx.font = Math.round(b.r * 0.9) + 'px serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(glyph, 0, 0);
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.fillStyle = b.col;
+      ctx.arc(x, y, b.r * (1 + 0.06 * Math.sin(t * 2 + b.ph)), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+// Une animation de fond différente pour chaque thème
+const LAYER = [];
+function resetLayer() {
+  LAYER.length = 0;
+  for (let i = 0; i < 40; i++) LAYER.push({ x: Math.random(), y: Math.random(), sp: 0.5 + Math.random(), ph: Math.random() * 6, s: 0.6 + Math.random() * 0.8 });
+}
+function drawThemeLayer() {
+  const f = v => ((v % 1) + 1) % 1;
+  switch (THEME_KEY) {
+    case 'noel': { // étoile de Bethléem au-dessus de la scène et neige qui tombe
+      ctx.save();
+      ctx.translate(W / 2, H * 0.12);
+      const pulse = 1 + 0.08 * Math.sin(t * 1.2);
+      ctx.shadowColor = '#ffd86b'; ctx.shadowBlur = 25;
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const r = (k % 2 ? cs * 0.25 : cs * 0.6) * pulse, a = -Math.PI / 2 + k * Math.PI / 5;
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+      ctx.fillStyle = '#ffd86b'; ctx.fill();
+      ctx.restore();
+      for (const p of LAYER) {
+        const x = f(p.x + Math.sin(t * 0.2 + p.ph) * 0.02) * W, y = f(p.y + t * p.sp * 0.02) * H;
+        ctx.beginPath(); ctx.arc(x, y, 2 + p.s * 2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fill();
+      }
+      break;
+    }
+    case 'paques': { // pétales de fleurs qui tombent doucement
+      for (const p of LAYER) {
+        const x = f(p.x + Math.sin(t * 0.3 + p.ph) * 0.03) * W, y = f(p.y + t * p.sp * 0.02) * H;
+        ctx.save(); ctx.globalAlpha = 0.6;
+        ctx.font = Math.round(cs * 0.35 * p.s) + 'px serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('🌸', x, y); ctx.restore();
+      }
+      break;
+    }
+    case 'galette': { // rayons dorés qui tournent et reflet qui balaie le plateau
+      const m = Math.max(W, H);
+      ctx.save();
+      ctx.translate(W / 2, H * 0.5); ctx.rotate(t * 0.08);
+      for (let k = 0; k < 16; k++) {
+        ctx.rotate(Math.PI / 8);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(m, -m * 0.03); ctx.lineTo(m, m * 0.03); ctx.closePath();
+        ctx.fillStyle = k % 2 ? 'rgba(255,214,90,0.10)' : 'rgba(255,214,90,0.04)';
+        ctx.fill();
+      }
+      ctx.restore();
+      const xw = -W * 0.3 + ((t % 6) / 6) * W * 1.6;
+      ctx.save(); ctx.globalAlpha = 0.12; ctx.fillStyle = '#fff6c2';
+      ctx.beginPath(); ctx.moveTo(xw, 0); ctx.lineTo(xw + cs * 2, 0); ctx.lineTo(xw + cs * 2 - H * 0.4, H); ctx.lineTo(xw - H * 0.4, H);
+      ctx.closePath(); ctx.fill(); ctx.restore();
+      break;
+    }
+    case 'anniv': { // ballons qui montent
+      for (const p of LAYER) {
+        const x = f(p.x) * W, y = (1 - f(p.y + t * p.sp * 0.03)) * H;
+        ctx.save(); ctx.globalAlpha = 0.55;
+        ctx.font = Math.round(cs * 0.7 * p.s) + 'px serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('🎈', x + Math.sin(t + p.ph) * 10, y); ctx.restore();
+      }
+      break;
+    }
+    case 'halloween': { // brume qui glisse sur la scène
+      for (let k = 0; k < 5; k++) {
+        const x = f(t * 0.02 + k * 0.2) * W * 1.4 - W * 0.2, y = H * (0.25 + k * 0.15);
+        ctx.save(); ctx.globalAlpha = 0.08; ctx.fillStyle = '#ffd7b0';
+        ctx.beginPath(); ctx.ellipse(x, y, W * 0.35, H * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      break;
+    }
+    default: { // futur : un laser qui balaie l'écran
+      const y = f(t * 0.1) * H;
+      ctx.save(); ctx.globalAlpha = 0.25; ctx.strokeStyle = THEME.glow; ctx.lineWidth = 2;
+      ctx.shadowColor = THEME.glow; ctx.shadowBlur = 18;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+
+// Petits personnages du thème qui sautillent en bas de l'écran et dansent à la victoire
+const MASCOTS = [];
+function resetMascots() {
+  MASCOTS.length = 0;
+  const list = THEME.deco || ['●', '◆', '✦'];
+  for (let i = 0; i < 4; i++) {
+    MASCOTS.push({ g: list[i % list.length], ph: Math.random() * 6, sp: 0.35 + Math.random() * 0.25, col: COLORS[i % COLORS.length] });
+  }
+}
+function drawMascots() {
+  const base = H - 110;
+  const boost = 1;
+  for (const m of MASCOTS) {
+    const cyc = t * m.sp * boost + m.ph;
+    const x = W * 0.08 + (Math.sin(cyc) * 0.5 + 0.5) * W * 0.84;
+    const hop = Math.abs(Math.sin(cyc * 3));
+    const y = base - hop * 40;
+    const sq = 1 + 0.15 * Math.cos(cyc * 3);
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.beginPath();
+    ctx.ellipse(x, base + 6, cs * 0.3 * (1 - hop * 0.4), cs * 0.08, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#000'; ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1 / sq, sq);
+    if (THEME.deco) {
+      ctx.font = Math.round(cs * 0.6) + 'px serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillText(m.g, 0, 0);
+    } else {
+      ctx.shadowColor = m.col; ctx.shadowBlur = 20;
+      ctx.beginPath(); ctx.arc(0, -cs * 0.2, cs * 0.2, 0, Math.PI * 2);
+      ctx.fillStyle = m.col; ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawBoard() {
+  const pad = 0.3;
+  ctx.save();
+  quad(-pad, -pad, n + pad, n + pad, 0);
+  ctx.shadowColor = THEME.glow + '66'; ctx.shadowBlur = 30;
+  ctx.fillStyle = THEME.panel; ctx.fill();
+  ctx.restore();
+  ctx.lineWidth = 1;
+  for (let i = 0; i < n * n; i++) {
+    const c = i % n, r = Math.floor(i / n);
+    quad(c + 0.08, r + 0.08, c + 0.92, r + 0.92, 0);
+    ctx.fillStyle = (c + r) % 2 ? THEME.tileB : THEME.tileA;
+    ctx.fill();
+    // une vague de courant traverse le damier en diagonale
+    // chaque case a son propre rythme, donc le courant n'est jamais régulier
+    const h1 = Math.abs(Math.sin(c * 12.9898 + r * 78.233) * 43758.5453) % 1;
+    const h2 = Math.abs(Math.sin(c * 39.346 + r * 11.135) * 24634.6345) % 1;
+    const w = Math.max(0, Math.sin(t * (0.4 + h1 * 0.5) + h2 * 6.28 - (c + r) * 0.4) * 0.7 + Math.sin(t * 1.0 + h1 * 9) * 0.3 - 0.1);
+    const flick = Math.sin(t * 2.5 + h1 * 40) > 0.97;
+    ctx.globalAlpha = 0.08 + 0.35 * w * w;
+    ctx.fillStyle = THEME.glow;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = THEME.line;
+    ctx.lineWidth = 1 + 1.5 * w * w;
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    if (THEME.deco && h1 > 0.5) {
+      const [gx, gy] = mp(c + 0.5, r + 0.5, 0);
+      ctx.save();
+      ctx.globalAlpha = 0.2 + 0.15 * w;
+      ctx.font = Math.round(cs * 0.34) + 'px serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(THEME.deco[Math.floor(h2 * 10) % THEME.deco.length], gx, gy + Math.sin(t * 0.8 + h2 * 6) * cs * 0.03);
+      ctx.restore();
+    }
+    if (flick) {
+      const [sx, sy] = mp(c + 0.5, r + 0.5, 0);
+      ctx.beginPath(); ctx.arc(sx, sy, cs * 0.07, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fill();
+    }
+  }
+}
+
+function drawPipes() {
+  playerPaths.forEach((p, c) => {
+    if (!p) return;
+    strokePath(p, cs * 0.5, 'rgba(20,0,30,0.25)', 0, cs * 0.06);
+    ctx.save();
+    ctx.shadowColor = COLORS[c]; ctx.shadowBlur = cs * 0.6;
+    strokePath(p, cs * 0.5, COLORS[c]);
+    ctx.restore();
+    strokePath(p, cs * 0.16, 'rgba(255,255,255,0.9)');
+    ctx.save();
+    ctx.setLineDash([cs * 0.18, cs * 0.32]);
+    ctx.lineDashOffset = -t * cs * 1.2;
+    strokePath(p, cs * 0.2, 'rgba(255,255,255,0.75)');
+    ctx.restore();
+  });
+}
+
+function drawDot(x, y, R, col, style) {
+  ctx.save();
+  if (style === 'egg') {
+    ctx.beginPath(); ctx.ellipse(x, y, R * 0.82, R * 1.08, 0, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = R * 0.12; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - R * 0.7, y - R * 0.1); ctx.lineTo(x - R * 0.35, y + R * 0.25);
+    ctx.lineTo(x, y - R * 0.1); ctx.lineTo(x + R * 0.35, y + R * 0.25); ctx.lineTo(x + R * 0.7, y - R * 0.1);
+    ctx.stroke();
+  } else if (style === 'balloon') {
+    ctx.strokeStyle = 'rgba(60,30,60,0.45)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x, y + R * 1.1); ctx.lineTo(x, y + R * 2.3); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y - R * 0.1, R * 0.9, R * 1.05, 0, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - R * 0.14, y + R * 0.95); ctx.lineTo(x + R * 0.14, y + R * 0.95); ctx.lineTo(x, y + R * 1.15);
+    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x - R * 0.35, y - R * 0.5, R * 0.18, R * 0.3, -0.4, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
+  } else if (style === 'bauble') {
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.fillStyle = '#ffd86b';
+    rr(x - R * 0.25, y - R * 1.25, R * 0.5, R * 0.35, R * 0.1); ctx.fill();
+    ctx.beginPath(); ctx.arc(x - R * 0.35, y - R * 0.35, R * 0.22, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fill();
+  } else if (style === 'coin') {
+    ctx.shadowColor = col; ctx.shadowBlur = 18;
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = R * 0.12;
+    ctx.beginPath(); ctx.arc(x, y, R * 0.7, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x - R * 0.3, y - R * 0.3, R * 0.2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fill();
+  } else if (style === 'pumpkin') {
+    ctx.beginPath(); ctx.ellipse(x, y, R * 1.1, R * 0.9, 0, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = R * 0.1;
+    ctx.beginPath(); ctx.ellipse(x, y, R * 0.5, R * 0.9, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#3f7a1a';
+    rr(x - R * 0.12, y - R * 1.25, R * 0.24, R * 0.35, R * 0.08); ctx.fill();
+  } else {
+    ctx.shadowColor = col; ctx.shadowBlur = 25;
+    ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.arc(x, y, R * 0.4, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawDots() {
+  const style = DOT_STYLE[THEME_KEY] || 'orb';
+  cur.pairs.forEach((q, c) => {
+    const done = isDone(c);
+    [q.a, q.b].forEach(i => {
+      const [x, y] = center(i);
+      const R = cs * 0.34 * (done ? 1 : 1 + 0.06 * Math.sin(t * 4 + c));
+      ctx.beginPath();
+      ctx.ellipse(x + cs * 0.04, y + cs * 0.06, R * 0.9, R * 0.9, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(20,0,30,0.3)'; ctx.fill();
+      drawDot(x, y, R, COLORS[c], style);
+      if (!done) {
+        // trois petites étoiles qui tournent joyeusement autour du point
+        for (let k = 0; k < 3; k++) {
+          const ang = -Math.PI / 2 + k * (Math.PI * 2 / 3);
+          const sx = x + Math.cos(ang) * R * 1.8, sy = y + Math.sin(ang) * R * 1.8;
+          ctx.beginPath(); ctx.arc(sx, sy, cs * 0.055, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.5 + 0.4 * Math.sin(t * 1.2 + c * 1.3 + k * 2); ctx.fill(); ctx.globalAlpha = 1;
+        }
+      }
+    });
+  });
+}
+
+function drawFx() {
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i];
+    if (!f.txt) f.vy += 0.4;
+    f.x += f.vx; f.y += f.vy; f.life -= f.txt ? 0.012 : 0.008;
+    if (f.life <= 0) { fx.splice(i, 1); continue; }
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, f.life);
+    if (f.txt) {
+      ctx.font = 'bold ' + Math.round(cs * 0.3) + 'px system-ui';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = f.c; ctx.fillText(f.txt, f.x, f.y);
+    } else if (f.g) {
+      ctx.font = Math.round(cs * 0.4) + 'px serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(f.g, f.x, f.y);
+    } else {
+      ctx.fillStyle = f.c;
+      rr(f.x, f.y, 10, 6, 3); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawBear(x, y, s, arms, el, tgt) {
+  ctx.save();
+  ctx.translate(x, y);
+  const circ = (cx, cy, r, col) => {
+    ctx.beginPath(); ctx.arc(cx * s, cy * s, r * s, 0, Math.PI * 2);
+    ctx.fillStyle = col; ctx.fill();
+  };
+  ctx.shadowColor = '#7a4a2a55'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 6;
+  if (arms) {
+    ctx.strokeStyle = '#c98b5b'; ctx.lineWidth = s * 0.3; ctx.lineCap = 'round';
+    ctx.beginPath();
+    const lx = tgt[0] - x, ly = tgt[1] - y, L = Math.hypot(lx, ly) || 1;
+    const wob = Math.sin(el * 30) * s * 0.12;
+    ctx.moveTo(lx / L * 0.5 * s, ly / L * 0.5 * s);
+    ctx.lineTo(lx / L * 1.7 * s + wob, ly / L * 1.7 * s);
+    ctx.stroke();
+  }
+  circ(0, 0.6, 0.75, '#d4955f');
+  circ(-0.6, -0.8, 0.3, '#c98b5b');
+  circ(0.6, -0.8, 0.3, '#c98b5b');
+  circ(0, -0.1, 0.8, '#d99a66');
+  ctx.shadowColor = 'transparent';
+  circ(0, 0.05, 0.4, '#f7dcc0');
+  circ(-0.3, -0.3, 0.09, '#3a2418');
+  circ(0.3, -0.3, 0.09, '#3a2418');
+  circ(-0.27, -0.33, 0.03, '#ffffff');
+  circ(0.33, -0.33, 0.03, '#ffffff');
+  ctx.strokeStyle = '#3a2418'; ctx.lineWidth = s * 0.07; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-0.45 * s, -0.56 * s); ctx.lineTo(-0.12 * s, -0.46 * s);
+  ctx.moveTo(0.45 * s, -0.56 * s); ctx.lineTo(0.12 * s, -0.46 * s);
+  ctx.stroke();
+  circ(0, 0.0, 0.1, '#3a2418');
+  ctx.restore();
+}
+
+function attack() {
+  // le nounours choisit la corde la plus longue
+  let best = -1, bl = 0;
+  playerPaths.forEach((p, c) => { if (p && p.length > bl) { bl = p.length; best = c; } });
+  stress = 0;
+  drag = null;
+  if (best >= 0) bear = { c: best, t0: t, removed: false };
+}
+
+function drawStress() {
+  const w = 220, h = 14, x = W / 2 - w / 2, y = H - 96;
+  ctx.save();
+  rr(x, y, w, h, 7); ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fill();
+  const f = stress / STRESS_MAX;
+  if (f > 0) {
+    rr(x, y, Math.max(h, w * f), h, 7);
+    ctx.fillStyle = f > 0.7 ? '#ff5577' : '#ffb3d6';
+    ctx.fill();
+  }
+  ctx.fillStyle = '#7a3f66'; ctx.font = '600 13px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText('Stress', W / 2, y - 6);
+  ctx.restore();
+}
+
+// Le nounours saute depuis le bord de l'écran (0 à 0,5 s), s'agrippe à la corde la plus longue
+// (0,5 à 0,9 s), la décroche d'un coup dans un petit pop, puis s'en va
+function updateBear() {
+  const el = t - bear.t0, p = playerPaths[bear.c];
+  if (!p || !p.length) { bear = null; return; }
+  const h = center(p[p.length - 1]), rs = cs * 0.42;
+  const tx = h[0] + cs * 0.9, ty = h[1] + cs * 0.4;
+  let x = tx, y = ty, arms = false;
+  if (el < 0.5) {
+    const e = el / 0.5, ease = 1 - Math.pow(1 - e, 3);
+    x = W + cs + (tx - W - cs) * ease;
+    y = (H + cs + (ty - H - cs) * ease) - Math.sin(e * Math.PI) * cs * 2.5;
+  } else if (el < 0.9) {
+    x = tx + Math.sin(el * 60) * cs * 0.15;
+    arms = true;
+  } else {
+    if (!bear.removed) {
+      bear.removed = true;
+      drag = null;
+      playerPaths[bear.c] = null;
+      rebuildOwner();
+      lastC = -1;
+      updateHint();
+      for (let k = 0; k < 40; k++) {
+        fx.push({ x: h[0], y: h[1], vx: (Math.random() - 0.5) * 12, vy: -Math.random() * 10, c: COLORS[bear.c], life: 1 });
+      }
+      beep(330, 0.25);
+    }
+    x = tx + (el - 0.9) * cs * 9;
+    y = ty - (el - 0.9) * cs * 2;
+  }
+  if (el >= 1.6) { bear = null; return; }
+  drawBear(x, y, rs, arms, el, h);
+}
+
+function frame(now) {
+  const prev = t;
+  t = now / 1000;
+  const dt = Math.min(0.05, t - prev);
+  drawBG();
+  drawThemeLayer();
+  drawMascots();
+  if (cur) { drawBoard(); drawPipes(); drawDots(); if (bear) updateBear(); }
+  drawFx();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- Démarrage ---------- */
+try { unlocked = +localStorage.getItem('cordes-u') || 0; } catch (e) {}
+const TLIST = [['futur', 'Futur'], ['noel', 'Noël'], ['paques', 'Pâques'], ['galette', 'Galette des rois'], ['anniv', 'Anniversaire'], ['halloween', 'Halloween']];
+const tb = document.getElementById('themes');
+for (const [k, name] of TLIST) {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.dataset.t = k;
+  b.addEventListener('click', () => setTheme(k));
+  tb.appendChild(b);
+}
+let savedTheme = 'futur';
+try { savedTheme = localStorage.getItem('cordes-theme') || 'futur'; } catch (e) {}
+setTheme(savedTheme);
+setLevel(Math.min(unlocked, TOTAL - 1));
+requestAnimationFrame(frame);
+</script>
+<script>if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+</body>
+</html>
