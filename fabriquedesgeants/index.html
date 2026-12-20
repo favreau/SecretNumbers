@@ -9,6 +9,9 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#06121c;font-family:system-ui,sans-serif;color:#eaf4fb}
 canvas{display:block;position:fixed;top:0;left:0;width:100vw;height:60vh;z-index:0;touch-action:none;cursor:grab}
+#glare{position:fixed;inset:0 0 auto;height:60vh;z-index:1;pointer-events:none;opacity:0;
+  background:radial-gradient(ellipse at var(--sx,50%) var(--sy,50%),rgba(255,224,177,.32),rgba(255,190,115,.10) 7%,transparent 24%);
+  mix-blend-mode:screen;}
 #panel{z-index:10;position:fixed;top:60vh;left:0;right:0;bottom:0;overflow:auto;background:#081420;padding:8px 12px;font-size:12px;box-sizing:border-box;display:grid;grid-template-columns:repeat(3,1fr);gap:4px 14px;align-content:start}
 h1{font-size:15px;margin:0;grid-column:1/-1}
 label{display:block}
@@ -19,6 +22,7 @@ input[type=range]{width:100%}
 .note{opacity:.75;font-size:11px;line-height:1.3;margin:0;grid-column:1/-1}
 </style></head>
 <body>
+<div id="glare" aria-hidden="true"></div>
 <div id="panel">
 <h1>Nazaré · la fabrique des géants</h1>
 <p class="note">Bathymétrie réelle (EMODnet, tuile 590 HR Nazaré) dans une zone d'environ 6 km. Glisser pour tourner.</p>
@@ -27,6 +31,8 @@ input[type=range]{width:100%}
 <label>Direction d'arrivée <span id="vD"></span><input type="range" id="D" min="0" max="360" step="1" value="90"></label>
 <label>Marée <span id="vM"></span><input type="range" id="M" min="-1" max="1" step="0.1" value="0"></label>
 <label>Vitesse du temps <span id="vS"></span><input type="range" id="S" min="0" max="5" step="0.05" value="1"></label>
+<label>Heure solaire <span id="vHour">16:00</span><input type="range" id="hour" min="0" max="24" step="0.1" value="16"></label>
+<label>Exposition <span id="vExp">0,6</span><input type="range" id="exposure" min="0.3" max="2.5" step="0.1" value="0.6"></label>
 <label>Exagération verticale <span id="vV"></span><input type="range" id="V" min="1" max="10" step="0.5" value="1"></label>
 <label><input type="checkbox" id="SH"> Ombres portées (terrain, option)</label>
 <label>Transparence de l'eau <span id="vTr"></span><input type="range" id="TR" min="0" max="0.9" step="0.05" value="0"></label>
@@ -34,6 +40,7 @@ input[type=range]{width:100%}
 <label><input type="checkbox" id="FL"> Champ de la houle (bleu : faible → cyan → jaune → rouge : forte ; violet : ralentie)</label>
 <div class="res">Hauteur de vague prédite au spot (tête du canyon) :<div class="big" id="out"></div><div id="detail"></div></div>
 <p class="note">Hors de la tuile, le relief est extrapolé (pente de large et terre simplifiées). Le spot est le point le plus profond de la tête du canyon détecté dans les données.</p>
+<p class="note">Imagerie terrestre © Esri, Maxar, Earthstar Geographics et communauté SIG. Calage approximatif sur Nazaré, chargé en ligne.</p>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -67,7 +74,13 @@ function fineNoise(x,z){
   const f=x/20,g=z/20,i=Math.floor(f),j=Math.floor(g),tx=f-i,ty=g-j;
   const u=tx*tx*(3-2*tx),v=ty*ty*(3-2*ty);
   const a=hash2(i,j),b=hash2(i+1,j),c=hash2(i,j+1),d=hash2(i+1,j+1);
-  return 0.25*(((a*(1-u)+b*u)*(1-v)+(c*(1-u)+d*u)*v)*2-1);
+  const broad=0.25*(((a*(1-u)+b*u)*(1-v)+(c*(1-u)+d*u)*v)*2-1);
+  // Microrelief procédural visuel, distinct des mesures bathymétriques.
+  const fx=x/5, fz=z/5, ix=Math.floor(fx), iz=Math.floor(fz);
+  const ax=fx-ix, az=fz-iz, sx=ax*ax*(3-2*ax), sz=az*az*(3-2*az);
+  const micro=(hash2(ix,iz)*(1-sx)+hash2(ix+1,iz)*sx)*(1-sz)+
+    (hash2(ix,iz+1)*(1-sx)+hash2(ix+1,iz+1)*sx)*sz;
+  return broad+.06*(micro*2-1);
 }
 // Grille LiDAR Centro (élévations terrestres et littorales, 50 m) : prioritaire après la tuile Nazaré
 const META2={"n2": 341, "x0": -8500.0, "x1": 8500.0, "y0": -8500.0, "y1": 8500.0};
@@ -143,25 +156,60 @@ let W=calc();
 
 // Scène
 const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=.6;
+renderer.outputEncoding=THREE.sRGBEncoding;
+const maxPixelRatio=Math.min(devicePixelRatio,1.5);
+let renderRatio=Math.min(maxPixelRatio,1.25);
+renderer.setPixelRatio(renderRatio);
 renderer.setSize(innerWidth,innerHeight*.6);
 renderer.setClearColor('#9ad0f0');
 document.body.appendChild(renderer.domElement);
 const scene=new THREE.Scene();
 scene.fog=null;
 const camera=new THREE.PerspectiveCamera(55,innerWidth/(innerHeight*.6),1,30000);
-scene.add(new THREE.HemisphereLight('#bfe6ff','#203040',.7));
+const hemi=new THREE.HemisphereLight('#bfe6ff','#203040',.7);scene.add(hemi);
 const sun=new THREE.DirectionalLight('#fff1d6',1.1);
 sun.position.set(-8330,11120,5560); scene.add(sun);
 sun.castShadow=false; sun.shadow.mapSize.set(2048,2048); sun.shadow.bias=-0.0006;
 Object.assign(sun.shadow.camera,{left:-8000,right:8000,top:8000,bottom:-8000,near:1000,far:30000});
 sun.shadow.camera.updateProjectionMatrix();
 renderer.shadowMap.type=THREE.PCFShadowMap;
+const solarDir=new THREE.Vector3();
+// Bruit partagé, filtré par le GPU pour le ciel et les rides de l’eau.
+const noiseData=new Uint8Array(256*256*4);let noiseSeed=73517;
+for(let i=0;i<256*256;i++){
+  noiseSeed=(Math.imul(noiseSeed,1664525)+1013904223)>>>0;
+  noiseData[4*i]=noiseSeed>>>24;noiseData[4*i+1]=noiseData[4*i];noiseData[4*i+2]=noiseData[4*i];noiseData[4*i+3]=255;
+}
+const noiseTex=new THREE.DataTexture(noiseData,256,256,THREE.RGBAFormat);
+noiseTex.wrapS=noiseTex.wrapT=THREE.RepeatWrapping;
+noiseTex.minFilter=noiseTex.magFilter=THREE.LinearFilter;noiseTex.needsUpdate=true;
 scene.add(new THREE.Mesh(new THREE.SphereGeometry(20000,32,16),new THREE.ShaderMaterial({
   side:THREE.BackSide,
-  uniforms:{top:{value:new THREE.Color('#2f73b8')},hor:{value:new THREE.Color('#bfe3f5')}},
+  uniforms:{top:{value:new THREE.Color('#2f73b8')},hor:{value:new THREE.Color('#bfe3f5')},solar:{value:solarDir},noiseTex:{value:noiseTex}},
   vertexShader:`varying vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`uniform vec3 top;uniform vec3 hor;varying vec3 vP;void main(){vec3 d=normalize(vP);vec3 c=mix(hor,top,pow(max(d.y,0.),.45));c+=vec3(1.,.93,.75)*pow(max(dot(d,normalize(vec3(-.5,.35,.8))),0.),300.)*.8;gl_FragColor=vec4(c,1.);}`
+  fragmentShader:`uniform vec3 top;uniform vec3 hor;uniform vec3 solar;uniform sampler2D noiseTex;varying vec3 vP;
+  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(noiseTex,(i+f+.5)/256.).r;}
+  float clouds(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*noise(p);p=mat2(1.6,1.2,-1.2,1.6)*p+13.7;a*=.5;}return s;}
+  void main(){
+    vec3 d=normalize(vP-cameraPosition),sun=solar;
+    float daylight=smoothstep(-.16,.16,sun.y), dusk=1.-smoothstep(.05,.4,abs(sun.y));
+    vec3 c=mix(hor*.53,top*.43,pow(max(d.y,0.),.45));
+    c=mix(vec3(.006,.012,.035)*(1.+max(d.y,0.)),c,daylight);
+    c+=vec3(.30,.105,.035)*dusk*daylight*pow(max(dot(d,sun),0.),8.);
+    vec2 p=d.xz/max(d.y+.12,.08)*2.1;
+    float low=clouds(p),high=clouds(p*.52+vec2(18.,7.));
+    float cover=smoothstep(.32,.65,low*.68+high*.32)*smoothstep(-.05,.14,d.y);
+    float edge=clamp((clouds(p+sun.xz*.08)-low)*5.+.35,0.,1.);
+    vec3 cloud=mix(vec3(.045,.065,.09),vec3(.27,.32,.39),edge*(1.-cover*.65))*mix(.18,1.,daylight);
+    c=mix(c,cloud,cover*.96);
+    float sd=max(dot(d,sun),0.);
+    c+=vec3(1.,.76,.46)*(pow(sd,90.)*.16+pow(sd,900.)*.55+smoothstep(.99993,.99998,sd)*5.)*(1.-cover*.9)*step(0.,sun.y);
+    gl_FragColor=vec4(c,1.);
+    #include <tonemapping_fragment>
+    #include <encodings_fragment>
+  }`
 })));
 
 // Terrain (X = est, Z = -nord)
@@ -182,11 +230,46 @@ function terrPart(x0,x1,z0,z1,n,hole){
   return g;
 }
 const TERR_MAT=new THREE.MeshLambertMaterial({vertexColors:true});
+// Repère local approximatif, faute d'origine géographique dans les données intégrées.
+const satLat=39.60, satLon=-9.10, earthR=6378137, rad=Math.PI/180;
+const mx=earthR*satLon*rad, my=earthR*Math.log(Math.tan(Math.PI/4+satLat*rad/2));
+const mercScale=1/Math.cos(satLat*rad), extent=4480*mercScale;
+const satUniform={value:null}, satReady={value:0};
+TERR_MAT.onBeforeCompile=shader=>{
+  shader.uniforms.uSatellite=satUniform; shader.uniforms.uSatReady=satReady;
+  shader.vertexShader='varying vec3 vTerrainPos;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vTerrainPos=position;');
+  shader.fragmentShader='uniform sampler2D uSatellite; uniform float uSatReady; varying vec3 vTerrainPos;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    vec2 suv=vec2(vTerrainPos.x+4480.,4480.-vTerrainPos.z)/8960.;
+    float land=smoothstep(0.5,4.,vTerrainPos.y);
+    if(uSatReady>.5) diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uSatellite,clamp(suv,0.,1.)).rgb,land*.92);`);
+};
+// Assemblage des tuiles World Imagery dans le même repère Web Mercator.
+{
+  const zoom=14, world=256*Math.pow(2,zoom), toPx=x=>(x/(2*Math.PI*earthR)+.5)*world;
+  const left=toPx(mx-extent), right=toPx(mx+extent), top=toPx(-my-extent), bottom=toPx(-my+extent);
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=1536;
+  const ctx=canvas.getContext('2d'), jobs=[];
+  for(let y=Math.floor(top/256);y<=Math.floor(bottom/256);y++)for(let x=Math.floor(left/256);x<=Math.floor(right/256);x++){
+    jobs.push(new Promise((resolve,reject)=>{
+      const img=new Image();img.crossOrigin='anonymous';
+      img.onload=()=>{ctx.drawImage(img,(x*256-left)/(right-left)*1536,(y*256-top)/(bottom-top)*1536,256/(right-left)*1536,256/(bottom-top)*1536);resolve();};
+      img.onerror=reject;
+      img.src=`https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${y}/${x}`;
+    }));
+  }
+  Promise.all(jobs).then(()=>{
+    const tex=new THREE.CanvasTexture(canvas);tex.encoding=THREE.sRGBEncoding;
+    tex.anisotropy=renderer.capabilities.getMaxAnisotropy();satUniform.value=tex;satReady.value=1;
+  }).catch(()=>{satReady.value=0;});
+}
 scene.add(new THREE.Mesh(terrPart(-4480,4480,-4480,4480,224,(x,z)=>x>-3000&&x<3000&&z>-3000&&z<3000),TERR_MAT));
 scene.add(new THREE.Mesh(terrPart(-3000,3000,-3000,3000,240,(x,z)=>inPatch(x,z)),TERR_MAT));
-scene.add(new THREE.Mesh(terrPart(PX0,PX1,PZ0,PZ1,Math.round((PX1-PX0)/5),null),TERR_MAT));
+const QX0=50*Math.round((SP.x-300)/50),QX1=QX0+600;
+const QZ0=50*Math.round((-SP.y-300)/50),QZ1=QZ0+600;
+scene.add(new THREE.Mesh(terrPart(PX0,PX1,PZ0,PZ1,Math.round((PX1-PX0)/5),(x,z)=>x>QX0&&x<QX1&&z>QZ0&&z<QZ1),TERR_MAT));
+scene.add(new THREE.Mesh(terrPart(QX0,QX1,QZ0,QZ1,Math.round((QX1-QX0)/2.5),null),TERR_MAT));
 
-// Océan : maillage grossier 25 m sur 10 km, et maillage fin 5 m sur 2 km autour du spot ; même shader
+// Océan : niveaux de détail de 25 m à 2,5 m près du spot.
 // Carte de hauteur du fond pour le rendu volumétrique (225 × 225, 25 m, ±2,8 km)
 const HFN=225, HFS=5600;
 const hfData=new Float32Array(HFN*HFN);
@@ -194,26 +277,54 @@ for(let j=0;j<HFN;j++)for(let i=0;i<HFN;i++){const x=-2800+HFS/(HFN-1)*i, z=-280
 const HFTEX=new THREE.DataTexture(hfData,HFN,HFN,THREE.RedFormat,THREE.FloatType);
 HFTEX.minFilter=THREE.NearestFilter; HFTEX.magFilter=THREE.NearestFilter; HFTEX.needsUpdate=true;
 const seaU={uSun:{value:sun.position.clone().normalize()},uCam:{value:new THREE.Vector3()},uMax:{value:1},uT:{value:0},uW:{value:1},uDir:{value:new THREE.Vector2(0,1)},uOv:{value:0},uHs2:{value:1},uK0:{value:1},uTr:{value:0},uHF:{value:HFTEX},uVol:{value:0}};
+seaU.noiseTex={value:noiseTex};
 const seaMat=new THREE.ShaderMaterial({uniforms:seaU,transparent:true,
 vertexShader:`uniform float uT;uniform float uW;uniform vec2 uDir;
 attribute float dep;attribute float aA;attribute float aPh;attribute float aK;
 varying float vH;varying float vD;varying vec3 vN;varying vec3 vW;varying float vA;varying float vK;varying float vS;
 void main(){
   float th=aPh-uW*uT;
-  float y=aA*(sin(th)+.2*sin(2.*th))*.9;
-  float dydth=aA*(cos(th)+.4*cos(2.*th))*.9;
-  vec2 g=dydth*aK*uDir;
-  vec4 w=modelMatrix*vec4(position.x,y,position.z,1.);
+  // Houle principale, harmoniques de crête et houle secondaire oblique.
+  vec2 crossDir=vec2(-uDir.y,uDir.x);
+  float side=dot(position.xz,crossDir)*.018;
+  float th2=th*1.47+side-uW*uT*.12;
+  float y=aA*(sin(th)+.23*sin(2.*th-1.1)+.07*sin(3.*th-1.8)+.20*sin(th2))*.83;
+  float dydth=aA*(cos(th)+.46*cos(2.*th-1.1)+.21*cos(3.*th-1.8))*.83;
+  vec2 g=dydth*aK*uDir+.20*aA*.83*cos(th2)*(1.47*aK*uDir+.018*crossDir);
+  // Déplacement horizontal de Gerstner, limité pour éviter le repli du maillage.
+  float chop=min(aA*.72,.68/max(aK,.0001));
+  vec2 shift=uDir*chop*cos(th);
+  vec4 w=modelMatrix*vec4(position.x+shift.x,y,position.z+shift.y,1.);
   vH=y; vA=aA; vK=aK; vD=dep; vS=length(g); vW=w.xyz; vN=normalize(vec3(-g.x,1.,-g.y));
   gl_Position=projectionMatrix*viewMatrix*w;
 }`,
-fragmentShader:`uniform vec3 uSun;uniform vec3 uCam;uniform float uMax;uniform float uOv;uniform float uHs2;uniform float uK0;uniform float uTr;uniform sampler2D uHF;uniform float uVol;
+fragmentShader:`uniform vec3 uSun;uniform vec3 uCam;uniform float uMax;uniform float uOv;uniform float uHs2;uniform float uK0;uniform float uTr;uniform sampler2D uHF;uniform sampler2D noiseTex;uniform float uVol;uniform float uT;
 varying float vH;varying float vD;varying vec3 vN;varying vec3 vW;varying float vA;varying float vK;varying float vS;
-float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float vn(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.-2.*f);
-  return mix(mix(h2(i),h2(i+vec2(1.,0.)),f.x),mix(h2(i+vec2(0.,1.)),h2(i+vec2(1.,1.)),f.x),f.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(noiseTex,(i+f+.5)/256.).r;}
+float fb(vec2 p){return .57*vn(p)+.28*vn(p*2.07+17.)+.15*vn(p*4.13-9.);}
+float ripple(vec2 p){return .65*vn(p)+.35*vn(p*2.31+vec2(11.,4.));}
+// Réflexion microfacette GGX avec masquage de Smith.
+float sunSpec(vec3 N,vec3 V,vec3 L,float rough){
+  vec3 H=normalize(V+L+vec3(1e-5));
+  float nv=max(dot(N,V),.001), nl=max(dot(N,L),.001);
+  float nh=max(dot(N,H),0.), vh=max(dot(V,H),0.);
+  float a=rough*rough, a2=a*a, d=nh*nh*(a2-1.)+1.;
+  float D=a2/(3.14159265*d*d);
+  float gv=2.*nv/(nv+sqrt(a2+(1.-a2)*nv*nv));
+  float gl=2.*nl/(nl+sqrt(a2+(1.-a2)*nl*nl));
+  float F=.02+.98*pow(1.-vh,5.);
+  return D*gv*gl*F/(4.*nv)*step(0.,dot(N,L));
+}
 void main(){
-  vec3 N=normalize(vN); if(N.y<0.)N=-N;
+  // Petites rides animées superposées aux normales de la houle géométrique.
+  vec2 wp=vW.xz;
+  float dist=length(uCam-vW);
+  float detail=1.-smoothstep(80.,600.,dist);
+  vec2 rp=wp*.24+vec2(uT*.28,-uT*.18);
+  float r0=ripple(rp);
+  vec2 slope=vec2(ripple(rp+vec2(.12,0.))-r0,ripple(rp+vec2(0.,.12))-r0)/.12;
+  vec2 fine=vec2(vn(wp*1.35+uT*.19),vn(wp*1.35+vec2(31.,-uT*.17)))-.5;
+  vec3 N=normalize(vN+vec3(-slope.x*.48+fine.x*.15*detail,0.,-slope.y*.48+fine.y*.15*detail)); if(N.y<0.)N=-N;
   vec3 V=normalize(uCam-vW); vec3 L=normalize(uSun);
   float NdV=max(dot(N,V),0.);
   float fres=.02+.98*pow(1.-NdV,5.);
@@ -222,10 +333,10 @@ void main(){
   body*=(.45+.75*wrap);
   body+=vec3(0.,.10,.09)*smoothstep(.3,1.,vH/max(uMax,.5));
   vec3 Rv=reflect(-V,N);
-  vec3 skyC=mix(vec3(.78,.91,.98),vec3(.20,.48,.78),pow(max(Rv.y,0.),.5));
+  float day=smoothstep(-.16,.16,L.y);
+  vec3 skyC=mix(vec3(.78,.91,.98),vec3(.20,.48,.78),pow(max(Rv.y,0.),.5))*mix(.045,1.,day);
   skyC+=vec3(1.,.94,.8)*pow(max(dot(Rv,L),0.),400.)*1.2;
   vec3 c=mix(body,skyC,clamp(fres*1.3+.05,0.,.9));
-  c+=vec3(1.,.95,.85)*pow(max(dot(N,normalize(L+V)),0.),160.)*.6;
   float alpha=mix(1.,.8,smoothstep(2.,30.,vD))*(1.-uTr*.9);
   if(uVol>.5){
     vec3 rd=-V;
@@ -240,9 +351,23 @@ void main(){
     c=mix(col,skyC,clamp(fres*1.2,0.,.6));
     alpha=1.;
   }
+  c*=mix(.12,1.,day);
+  // Le reflet solaire reste visible avec ou sans rendu volumétrique.
+  float rough=mix(.13,.25,vn(wp*.055+vec2(uT*.025,0.)));
+  rough=mix(rough,.32,smoothstep(250.,1600.,dist));
+  float glint=sunSpec(N,V,L,rough);
+  float sheen=sunSpec(N,V,L,.42);
+  vec3 sunlight=vec3(1.,.91,.73)*(glint*1.5+sheen*.4)*smoothstep(-.06,.08,L.y);
+  c+=sunlight/(1.+sunlight*.65);
   float crest=smoothstep(uMax*.45,uMax*.9,vH);
-  float foam=crest*smoothstep(.3,.7,vn(vW.xz*.08))*smoothstep(.2,1.5,vD);
-  c=mix(c,vec3(.95,.98,1.),clamp(foam,0.,.9));
+  float shallow=1.-smoothstep(2.,18.,vD);
+  vec2 fp=wp*.16+vec2(uT*.15,-uT*.09);
+  float foamNoise=fb(fp+vec2(fb(fp*.41),fb(fp*.41+23.))*2.);
+  float lace=1.-smoothstep(.025,.12,abs(foamNoise-.52));
+  float breaking=clamp(crest*(.35+.65*shallow)+shallow*.27,0.,1.);
+  float foam=breaking*smoothstep(.37,.68,foamNoise)*(.55+.45*lace);
+  vec3 froth=mix(vec3(.48,.72,.74),vec3(.96,.99,1.),.55+.45*max(dot(N,L),0.));
+  c=mix(c,froth,clamp(foam*1.65,0.,.97));
   if(uOv>.5&&vK>0.){
     float rr=vA/max(uHs2,.01);
     float sp=uK0/max(vK,1e-4);
@@ -253,6 +378,8 @@ void main(){
     c=mix(c,f,.92);
   }
   gl_FragColor=vec4(c,alpha);
+  #include <tonemapping_fragment>
+  #include <encodings_fragment>
 }`});
 function seaPart(x0,x1,z0,z1,n,hole){
   const g=new THREE.BufferGeometry(),pos=[],idx=[];
@@ -263,7 +390,7 @@ function seaPart(x0,x1,z0,z1,n,hole){
   }
   g.setIndex(idx);
   g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  g.computeVertexNormals();
+  // Les normales de l’eau sont calculées dans le shader.
   const N=pos.length/3, D0=new Float32Array(N), AMP=new Float32Array(N), PHI=new Float32Array(N), KL=new Float32Array(N);
   for(let i=0;i<N;i++)D0[i]=-elev(pos[i*3],-pos[i*3+2]);
   g.setAttribute('dep',new THREE.BufferAttribute(D0,1));
@@ -277,31 +404,75 @@ const inMid=(x,z)=>x>MX0&&x<MX1&&z>MZ0&&z<MZ1;
 const seas=[
   seaPart(-2800,2800,-2800,2800,224,(x,z)=>inMid(x,z)),
   seaPart(MX0,MX1,MZ0,MZ1,Math.round((MX1-MX0)/12.5),(x,z)=>x>PX0&&x<PX1&&z>PZ0&&z<PZ1),
-  seaPart(PX0,PX1,PZ0,PZ1,Math.round((PX1-PX0)/5),null)
+  seaPart(PX0,PX1,PZ0,PZ1,Math.round((PX1-PX0)/5),(x,z)=>x>QX0&&x<QX1&&z>QZ0&&z<QZ1),
+  seaPart(QX0,QX1,QZ0,QZ1,Math.round((QX1-QX0)/2.5),null)
 ];
 for(const s of seas)scene.add(new THREE.Mesh(s.g,seaMat));
 
 const ruler=new THREE.Mesh(new THREE.BoxGeometry(12,1,12),new THREE.MeshBasicMaterial({color:'#ff5d5d'}));
 ruler.position.set(SP.x,0,-SP.y); scene.add(ruler);
 
-// Célérité : k(h) = k0 / sqrt(tanh(k0 h)), phase intégrée le long du rayon vers le large
-const kLoc=(h,w0)=>{const k0=w0*w0/G;return k0/Math.sqrt(Math.max(Math.tanh(k0*h),1e-3));};
+// Dispersion linéaire : résoudre k tanh(k h) = ω²/g, puis interpoler une table en profondeur.
+let dispersionW=0, dispersion=null;
+function prepareDispersion(w){
+  if(w===dispersionW)return;
+  dispersionW=w;dispersion=new Float32Array(2049);
+  const k0=w*w/G;
+  for(let i=0;i<dispersion.length;i++){
+    const h=.3*Math.exp(i/2048*Math.log(12000/.3));
+    let k=Math.max(k0,Math.sqrt(k0/h));
+    for(let n=0;n<6;n++){
+      const t=Math.tanh(k*h),der=t+k*h*(1-t*t);
+      k=Math.max(k0,k-(k*t-k0)/Math.max(der,1e-8));
+    }
+    dispersion[i]=k;
+  }
+}
+function kLoc(h){
+  const f=Math.max(0,Math.min(2048,Math.log(Math.max(.3,h)/.3)/Math.log(12000/.3)*2048));
+  const i=Math.min(2047,Math.floor(f));return dispersion[i]+(dispersion[i+1]-dispersion[i])*(f-i);
+}
 let phKey='';
+// Cache des profondeurs pour les intégrations répétées de la houle.
+const depthStep=25,depthSize=1441,depthCache=new Float32Array(depthSize*depthSize).fill(NaN);
+function depthNode(i,j){
+  const k=j*depthSize+i;
+  if(Number.isNaN(depthCache[k]))depthCache[k]=-elev(-18000+i*depthStep,18000-j*depthStep);
+  return depthCache[k];
+}
+function depthFast(x,z){
+  const fx=(x+18000)/depthStep,fz=(z+18000)/depthStep;
+  if(fx<0||fz<0||fx>=depthSize-1||fz>=depthSize-1)return -elev(x,-z);
+  const i=Math.floor(fx),j=Math.floor(fz),u=fx-i,v=fz-j;
+  return (depthNode(i,j)*(1-u)+depthNode(i+1,j)*u)*(1-v)+
+    (depthNode(i,j+1)*(1-u)+depthNode(i+1,j+1)*u)*v;
+}
 function buildPhase(){
   const key=P.D+'|'+P.T+'|'+P.M; if(key===phKey)return; phKey=key;
-  const w0=2*Math.PI/P.T, b=(P.D+180)*Math.PI/180, dx=Math.sin(b), dz=-Math.cos(b), ds=400, nmax=35;
+  const w0=2*Math.PI/P.T, b=(P.D+180)*Math.PI/180, dx=Math.sin(b), dz=-Math.cos(b), ds=200, nmax=70;
+  prepareDispersion(w0);
+  // Intègre la phase sur une grille commune, puis interpole pour chaque sommet.
+  const step=25, count=225, phaseGrid=new Float32Array(count*count);
+  for(let j=0;j<count;j++)for(let i=0;i<count;i++){
+    let qx=-2800+i*step, qz=-2800+j*step, phi=0;
+    if(depthFast(qx,qz)+P.M>.3){
+      for(let k=0;k<nmax;k++){
+        qx-=dx*ds;qz-=dz*ds;
+        const h=depthFast(qx,qz)+P.M;
+        if(h<=.3)break;
+        phi+=kLoc(h)*ds;
+      }
+    }
+    phaseGrid[j*count+i]=phi;
+  }
   for(const s of seas){
     for(let i=0;i<s.N;i++){
       const x=s.pos[i*3], z=s.pos[i*3+2], h0=s.D0[i]+P.M;
       if(h0<=.3){s.PHI[i]=0;s.KL[i]=0;continue;}
-      let phi=0, qx=x, qz=z;
-      for(let k=0;k<nmax;k++){
-        qx-=dx*ds; qz-=dz*ds;
-        const h=-elev(qx,-qz)+P.M;
-        if(h<=.3)break;
-        phi+=kLoc(h,w0)*ds;
-      }
-      s.PHI[i]=phi; s.KL[i]=kLoc(h0,w0);
+      const fx=Math.max(0,Math.min(count-1,(x+2800)/step)),fz=Math.max(0,Math.min(count-1,(z+2800)/step));
+      const ix=Math.min(count-2,Math.floor(fx)),iz=Math.min(count-2,Math.floor(fz)),u=fx-ix,v=fz-iz,a=iz*count+ix;
+      const phi=(phaseGrid[a]*(1-u)+phaseGrid[a+1]*u)*(1-v)+(phaseGrid[a+count]*(1-u)+phaseGrid[a+count+1]*u)*v;
+      s.PHI[i]=phi; s.KL[i]=kLoc(h0);
     }
     s.g.attributes.aPh.needsUpdate=true; s.g.attributes.aK.needsUpdate=true;
   }
@@ -364,6 +535,7 @@ function quip(H){
   if(H<20) return "Là, les surfeurs commencent à se poser des questions. Toi aussi, j'espère.";
   return "Au-delà de 20 m, on ne compte plus en mètres mais en courage. Et en assurance.";
 }
+let ampKey='';
 function refresh(){
   P.Hs=+$('Hs').value; P.T=+$('T').value; P.D=+$('D').value; P.M=+$('M').value; P.S=+$('S').value; VEX=+$('V').value;
   $('vHs').textContent=P.Hs.toFixed(1)+' m';
@@ -374,7 +546,9 @@ function refresh(){
   $('vV').textContent='×'+VEX;
   W=calc();
   seaU.uTr.value=+$('TR').value; $('vTr').textContent=Math.round(+$('TR').value*100)+' %';
-  buildPhase(); buildAmp();
+  buildPhase();
+  const nextAmpKey=[P.Hs,P.T,P.D,P.M].join('|');
+  if(nextAmpKey!==ampKey){buildAmp();ampKey=nextAmpKey;}
   seaU.uW.value=2*Math.PI/P.T*3;
   seaU.uMax.value=Math.max(W.H*.5,.5);
   seaU.uHs2.value=Math.max(P.Hs/2,.01); seaU.uK0.value=Math.pow(2*Math.PI/P.T,2)/G;
@@ -388,16 +562,60 @@ function refresh(){
   ruler.scale.y=Math.max(W.H,.3)*VEX; ruler.position.y=ruler.scale.y/2;
   scene.children.forEach(o=>{if(o.geometry&&o.geometry.type==='BufferGeometry')o.scale.y=VEX;});
 }
-document.querySelectorAll('input').forEach(e=>e.addEventListener('input',refresh));
+let refreshTimer=0;
+document.querySelectorAll('input[type="range"]:not(#hour):not(#exposure)').forEach(e=>e.addEventListener('input',()=>{
+  clearTimeout(refreshTimer);refreshTimer=setTimeout(refresh,220);
+}));
+const glare=$('glare'),sunScreen=new THREE.Vector3();
+function updateSun(){
+  const hour=+$('hour').value, lat=39.6*Math.PI/180, decl=0, ha=(hour-12)*Math.PI/12;
+  const east=-Math.cos(decl)*Math.sin(ha);
+  const north=Math.cos(lat)*Math.sin(decl)-Math.sin(lat)*Math.cos(decl)*Math.cos(ha);
+  const up=Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*Math.cos(decl)*Math.cos(ha);
+  solarDir.set(east,up,-north).normalize();
+  sun.position.copy(solarDir).multiplyScalar(15000);
+  const day=smooth(-.12,.15,up), warm=1-smooth(.05,.5,up);
+  sun.intensity=1.05*day;
+  sun.color.set('#fff4df').lerp(new THREE.Color('#ff9a55'),warm*.8);
+  hemi.intensity=.7*(.18+.82*day);
+  seaU.uSun.value.copy(solarDir);
+  const mins=Math.round(hour*60);
+  $('vHour').textContent=String(Math.floor(mins/60)%24).padStart(2,'0')+':'+String(mins%60).padStart(2,'0');
+}
+function updateExposure(){
+  renderer.toneMappingExposure=+$('exposure').value;
+  $('vExp').textContent=renderer.toneMappingExposure.toFixed(1).replace('.',',');
+}
+function updateGlare(){
+  camera.updateMatrixWorld();
+  sunScreen.copy(camera.position).addScaledVector(solarDir,10000).project(camera);
+  const visible=solarDir.y>0&&sunScreen.z<1&&Math.abs(sunScreen.x)<1.4&&Math.abs(sunScreen.y)<1.4;
+  glare.style.opacity=visible?String(.16*smooth(0,.15,solarDir.y)): '0';
+  if(visible){glare.style.setProperty('--sx',(sunScreen.x*.5+.5)*100+'%');glare.style.setProperty('--sy',(-sunScreen.y*.5+.5)*100+'%');}
+}
+$('hour').addEventListener('input',updateSun);
+$('exposure').addEventListener('input',updateExposure);
+updateSun();updateExposure();
 refresh();
 
-let t=0,last=performance.now();
+let t=0,last=performance.now(),lastDraw=0,perfStart=last,frames=0;
 function loop(now){
   const dt=Math.min(.05,(now-last)/1000); last=now;
+  if(document.hidden){requestAnimationFrame(loop);return;}
   t+=dt*P.S;
+  if(now-lastDraw<1000/45){requestAnimationFrame(loop);return;}
+  lastDraw=now-(now-lastDraw)%(1000/45);
+  frames++;
+  if(now-perfStart>2500){
+    const fps=frames*1000/(now-perfStart);
+    const next=fps<35?Math.max(.75,renderRatio-.15):fps>42?Math.min(maxPixelRatio,renderRatio+.1):renderRatio;
+    if(Math.abs(next-renderRatio)>.01){renderRatio=next;renderer.setPixelRatio(renderRatio);}
+    frames=0;perfStart=now;
+  }
   seaU.uT.value=t;
   seaU.uCam.value.copy(camera.position);
   renderer.render(scene,camera);
+  updateGlare();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
