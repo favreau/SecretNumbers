@@ -1,7 +1,7 @@
 {
-  "name": "Game of Life viewer",
-  "short_name": "Game of Life viewer",
-  "description": "Game of Life viewer",
+  "name": "Jeu de la vie",
+  "short_name": "Jeu de la vie",
+  "description": "Simulateur du jeu de la vie de Conway",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

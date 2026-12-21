@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#101116">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Game of Life viewer</title>
+<title>Jeu de la vie</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -74,81 +74,81 @@ canvas{display:block;touch-action:none;cursor:crosshair;background:var(--field)}
 <div class="app">
 <aside>
   <div>
-    <h1>Game of Life</h1>
-    <p class="sub">Click or drag on the grid to draw. Cells in blue were just born.</p>
+    <h1>Jeu de la vie</h1>
+    <p class="sub">Cliquez ou glissez sur la grille pour dessiner. Les cellules bleues viennent de naître.</p>
   </div>
 
   <fieldset>
-    <legend>Grid</legend>
+    <legend>Grille</legend>
     <div class="row">
-      <label>Columns<input id="cols" type="number" min="5" max="300" value="80"></label>
-      <label>Rows<input id="rows" type="number" min="5" max="300" value="50"></label>
+      <label>Colonnes<input id="cols" type="number" min="5" max="300" value="80"></label>
+      <label>Lignes<input id="rows" type="number" min="5" max="300" value="50"></label>
     </div>
-    <label class="inline"><input id="wrap" type="checkbox" checked> Wrap edges (torus)</label>
+    <label class="inline"><input id="wrap" type="checkbox" checked> Relier les bords (tore)</label>
   </fieldset>
 
   <fieldset>
-    <legend>Rules</legend>
-    <label>Preset
+    <legend>Règles</legend>
+    <label>Préréglage
       <select id="preset">
-        <option value="B3/S23">Conway’s Life (B3/S23)</option>
+        <option value="B3/S23">Vie de Conway (B3/S23)</option>
         <option value="B36/S23">HighLife (B36/S23)</option>
-        <option value="B2/S">Seeds (B2/S)</option>
-        <option value="B3678/S34678">Day &amp; Night (B3678/S34678)</option>
-        <option value="B1357/S1357">Replicator (B1357/S1357)</option>
-        <option value="B3/S012345678">Life without death (B3/S012345678)</option>
+        <option value="B2/S">Graines (B2/S)</option>
+        <option value="B3678/S34678">Jour et nuit (B3678/S34678)</option>
+        <option value="B1357/S1357">Réplication (B1357/S1357)</option>
+        <option value="B3/S012345678">Vie sans mort (B3/S012345678)</option>
         <option value="B368/S245">Morley (B368/S245)</option>
         <option value="B35678/S5678">Diamoeba (B35678/S5678)</option>
-        <option value="custom">Custom</option>
+        <option value="custom">Personnalisé</option>
       </select>
     </label>
-    <label>Birth / survival
+    <label>Naissance / survie
       <input id="rule" type="text" value="B3/S23" spellcheck="false" autocomplete="off">
     </label>
-    <div class="hint" id="ruleHint">A dead cell is born with these neighbor counts (B); a live cell survives with these (S).</div>
+    <div class="hint" id="ruleHint">Une cellule morte naît avec ces nombres de voisines (B). Une cellule vivante survit avec ceux indiqués par S.</div>
   </fieldset>
 
   <fieldset>
-    <legend>Initial pattern</legend>
-    <label>Pattern
+    <legend>Motif initial</legend>
+    <label>Motif
       <select id="pattern">
-        <option value="random">Random fill</option>
-        <option value="glider">Glider</option>
-        <option value="lwss">Lightweight spaceship</option>
-        <option value="blinker">Blinker</option>
+        <option value="random">Remplissage aléatoire</option>
+        <option value="glider">Planeur</option>
+        <option value="lwss">Vaisseau léger</option>
+        <option value="blinker">Clignotant</option>
         <option value="pulsar">Pulsar</option>
-        <option value="penta">Pentadecathlon</option>
+        <option value="penta">Pentadécathlon</option>
         <option value="rpent">R-pentomino</option>
-        <option value="acorn">Acorn</option>
+        <option value="acorn">Gland</option>
         <option value="diehard">Diehard</option>
-        <option value="gun">Gosper glider gun</option>
+        <option value="gun">Canon à planeurs de Gosper</option>
       </select>
     </label>
-    <label id="densityWrap">Density: <span id="densityVal">30</span>%
+    <label id="densityWrap">Densité <span id="densityVal">30</span>%
       <input id="density" type="range" min="1" max="90" value="30">
     </label>
-    <button id="load">Load pattern</button>
+    <button id="load">Charger le motif</button>
   </fieldset>
 </aside>
 
-<div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Resize parameters panel" tabindex="0"></div>
+<div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Redimensionner le panneau des paramètres" tabindex="0"></div>
 
 <main>
   <div class="bar">
     <div class="btns">
-      <button id="play" class="primary">Play</button>
-      <button id="step">Step</button>
-      <button id="clear">Clear</button>
+      <button id="play" class="primary">Démarrer</button>
+      <button id="step">Avancer</button>
+      <button id="clear">Effacer</button>
     </div>
-    <label class="speed">Speed <span id="speedVal">15</span>/s
+    <label class="speed">Vitesse <span id="speedVal">15</span>/s
       <input id="speed" type="range" min="1" max="60" value="15">
     </label>
     <div class="stats" aria-live="off">
-      <div><b id="gen">0</b><span>generation</span></div>
-      <div><b id="pop">0</b><span>alive</span></div>
+      <div><b id="gen">0</b><span>génération</span></div>
+      <div><b id="pop">0</b><span>vivantes</span></div>
     </div>
   </div>
-  <div class="stage" id="stage"><canvas id="cv" aria-label="Game of Life grid"></canvas></div>
+  <div class="stage" id="stage"><canvas id="cv" aria-label="Grille du jeu de la vie"></canvas></div>
 </main>
 </div>
 
@@ -182,9 +182,9 @@ function parseRule(str) {
 function applyRule() {
   const r = parseRule($("rule").value);
   $("rule").classList.toggle("bad", !r);
-  if (!r) { $("ruleHint").textContent = "Invalid rule. Use the form B3/S23 with digits 0 to 8."; return; }
+  if (!r) { $("ruleHint").textContent = "Règle invalide. Utilisez le format B3/S23 avec des chiffres de 0 à 8."; return; }
   B = r.b; S = r.s;
-  $("ruleHint").textContent = "A dead cell is born with these neighbor counts (B); a live cell survives with these (S).";
+  $("ruleHint").textContent = "Une cellule morte naît avec ces nombres de voisines (B). Une cellule vivante survit avec ceux indiqués par S.";
   const match = [...$("preset").options].find(o => o.value.toLowerCase() === $("rule").value.replace(/\s/g, "").toLowerCase());
   $("preset").value = match ? match.value : "custom";
 }
@@ -264,7 +264,7 @@ function loop() {
 }
 function setRunning(r) {
   running = r; clearTimeout(timer);
-  $("play").textContent = r ? "Pause" : "Play";
+  $("play").textContent = r ? "Pause" : "Démarrer";
   if (r) loop();
 }
 
