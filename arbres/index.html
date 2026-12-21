@@ -7,11 +7,16 @@
 <meta name="theme-color" content="#f4efe3">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Lia · Arbres</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <style>
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{display:flex;flex-direction:column;font:14px system-ui,sans-serif;background:#f4efe3;color:#222;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-#c{flex:1;min-height:0;width:100%;display:block}
+#stage{flex:1;min-height:0;position:relative;width:100%}
+#c,#view3d{width:100%;height:100%;display:block}
+#view3d{position:absolute;inset:0;touch-action:none}
+#view3d[hidden]{display:none}
+#view3d canvas{display:block;width:100%;height:100%}
 #ui{padding:8px 10px;background:var(--sn-surface,#151f30);color:var(--sn-text,#e7eef9);max-height:48vh;overflow:auto;display:grid;gap:6px}
 .s{display:grid;grid-template-columns:110px 1fr 40px;align-items:center;gap:6px}
 .s b{font-weight:500;text-align:right;color:var(--sn-muted,#a4b4ca)}
@@ -25,7 +30,7 @@ label.ck{display:flex;align-items:center;gap:6px}
 <link rel="stylesheet" href="../theme.css">
 </head>
 <body>
-<canvas id="c"></canvas>
+<div id="stage"><canvas id="c"></canvas><div id="view3d" hidden aria-label="Vue 3D de l’arbre"></div></div>
 <div id="ui"></div>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d');
@@ -88,6 +93,7 @@ function build(){
       st.push({x:x2,y:y2,a:b.a+(R()-.5)*sp*.4,l:nl,d:b.d+1,r:nr,pi:idx});
     }
   }
+  window.dispatchEvent(new Event('treechange'));
 }
 
 function hill(col,base,amp,k,ph){
@@ -218,7 +224,7 @@ function frame(now){
     curP=1-Math.pow(1-q,3);
     if(q>=1)growing=false;
   }
-  paint(curP,t);
+  if(!window.tree3DActive)paint(curP,t);
   requestAnimationFrame(frame);
 }
 
@@ -262,15 +268,18 @@ const optRow=mk(`<div class="r">
   </select>
   <label class="ck"><input type="checkbox" id="sc"> Paysage</label></div>`);
 const thSel=optRow.querySelector('#th'),lfSel=optRow.querySelector('#lf'),scCk=optRow.querySelector('#sc');
-thSel.onchange=()=>{P.theme=thSel.value};
-lfSel.onchange=()=>{P.leaf=lfSel.value};
-scCk.onchange=()=>{P.scene=scCk.checked};
+thSel.onchange=()=>{P.theme=thSel.value;window.dispatchEvent(new Event('treechange'))};
+lfSel.onchange=()=>{P.leaf=lfSel.value;window.dispatchEvent(new Event('treechange'))};
+scCk.onchange=()=>{P.scene=scCk.checked;window.dispatchEvent(new Event('treechange'))};
 ui.append(optRow);
 
 const actRow=mk('<div class="r"><button>Pousser</button><button>Nouvelle graine</button></div>');
-actRow.children[0].onclick=()=>grow();
+actRow.children[0].onclick=()=>{if(window.tree3DActive)window.dispatchEvent(new Event('treegrow'));else grow()};
 actRow.children[1].onclick=()=>{P.seed=1+Math.floor(Math.random()*1e6);build();draw(1)};
 ui.append(actRow);
+window.getTree3DSettings=()=>({parameters:{...P},theme:THEMES[P.theme]});
+const viewRow=mk('<div class="r"><button id="viewToggle" type="button">Vue 3D</button><label class="ck"><input id="treeShadows" type="checkbox" checked> Ombres</label><label class="ck">Soleil <input id="treeSun" type="range" min="0" max="360" value="45"></label><span id="viewStatus" role="status"></span></div>');
+ui.append(viewRow);
 
 ui.append(mk('<div class="q">Lia : « Tu peux planter un arbre, mais ne compte pas sur lui pour te faire de l\'ombre. »</div>'));
 
@@ -285,5 +294,6 @@ resize();
 grow();
 requestAnimationFrame(frame);
 </script>
+<script src="tree3d.js"></script>
 <script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});</script></body>
 </html>
