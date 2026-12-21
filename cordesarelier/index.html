@@ -3,14 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#05070f">
 <title>Cordes à relier</title>
 <meta name="claude:search" content="Puzzle façon Flow Free : relie les paires de points de même couleur avec des chemins épais sur une grille, sans croisement. 100 niveaux générés, style squishy kawaii.">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}
-html,body{margin:0;height:100%;overflow:hidden;background:var(--bg,#05070f);color:var(--text,#bff6ff);font-family:"Consolas","Courier New",monospace;}
+html,body{margin:0;height:100%;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;background:var(--bg,#05070f);color:var(--text,#bff6ff);font-family:"Consolas","Courier New",monospace;}
 body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.12) 0 1px,transparent 1px 3px);}
 canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;display:block;}
 #themes{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:0;right:0;display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:0 8px;}
@@ -19,7 +16,7 @@ canvas{position:fixed;left:0;top:0;width:100%;height:100%;touch-action:none;disp
 #info{position:fixed;top:calc(env(safe-area-inset-top,0px) + 76px);left:16px;right:16px;pointer-events:none;font-size:14px;line-height:1.5;text-shadow:0 0 8px var(--accent,#00e5ff);}
 #info b{font-size:17px;letter-spacing:3px;text-transform:uppercase;color:var(--accent,#00e5ff);}
 #bar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;justify-content:center;gap:10px;}
-button{padding:12px 20px;border:1px solid var(--accent,#00e5ff);border-radius:6px;background:rgba(0,0,0,.4);color:var(--accent,#00e5ff);font:inherit;font-size:14px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;}
+button{touch-action:manipulation;padding:12px 20px;border:1px solid var(--accent,#00e5ff);border-radius:6px;background:rgba(0,0,0,.4);color:var(--accent,#00e5ff);font:inherit;font-size:14px;letter-spacing:1px;text-transform:uppercase;cursor:pointer;}
 button:active{opacity:.7;}
 button[hidden]{display:none;}
 #next{background:var(--accent,#00e5ff);color:#111;}
@@ -31,6 +28,7 @@ button[hidden]{display:none;}
 <div id="info"><b id="title"></b><br><span id="hint"></span></div>
 <div id="bar">
   <button id="restart">Recommencer</button>
+  <button id="reset0">Tout effacer</button>
   <button id="next" hidden>Niveau suivant</button>
 </div>
 
@@ -41,15 +39,15 @@ let COLORS = ['#ff2e88', '#00e5ff', '#ffe600', '#39ff88', '#b45cff', '#ff7a00', 
 const THEMES = {
   futur: { bg: ['#05070f', '#0b1030', '#1a0736'], panel: 'rgba(8,16,42,0.85)', tileA: '#0f1a40', tileB: '#0c1535', line: '#00e5ff26', glow: '#00e5ff', btn: '#00e5ff', text: '#bff6ff', deco: null,
     colors: ['#ff2e88', '#00e5ff', '#ffe600', '#39ff88', '#b45cff', '#ff7a00', '#00ffd5', '#ff5ad9'] },
-  noel: { bg: ['#0b2a1f', '#13402e', '#2a0d12'], panel: 'rgba(20,40,30,0.85)', tileA: '#173a2c', tileB: '#133024', line: '#ffd86b55', glow: '#ff4d4d', btn: '#ffd86b', text: '#eafff3', deco: ['🐑', '🐄', '⭐', '👼', '🎄'],
+  noel: { bg: ['#14653f', '#1f8a52', '#8a1d2e'], panel: 'rgba(255,255,255,0.92)', tileA: '#ffe0e0', tileB: '#dcfbe8', line: '#ff4d4d88', glow: '#ff4d4d', btn: '#ffd86b', text: '#eafff3', deco: ['🐑', '🐄', '⭐', '👼', '🎄'],
     colors: ['#ff4d4d', '#34d399', '#ffd86b', '#ffffff', '#60a5fa', '#f472b6', '#fb923c', '#a3e635'] },
-  paques: { bg: ['#fdf2ff', '#ffe9f5', '#e6fff5'], panel: 'rgba(255,255,255,0.8)', tileA: '#fff5fb', tileB: '#f3fff9', line: '#c4b5fd88', glow: '#ffb3d9', btn: '#a78bfa', text: '#5b3a7a', deco: ['🐣', '🥚', '🌷'],
+  paques: { bg: ['#ffe0f7', '#fff2c2', '#d4fff0'], panel: 'rgba(255,255,255,0.92)', tileA: '#ffe4f3', tileB: '#e4f7ff', line: '#c4b5fd', glow: '#ffb3d9', btn: '#a78bfa', text: '#5b3a7a', deco: ['🐣', '🥚', '🌷'],
     colors: ['#f472b6', '#60a5fa', '#fbbf24', '#34d399', '#a78bfa', '#fb7185', '#38bdf8', '#84cc16'] },
-  galette: { bg: ['#2b1a0a', '#4a2a10', '#1a0f05'], panel: 'rgba(60,35,15,0.85)', tileA: '#4a2c12', tileB: '#3d2410', line: '#ffd45a55', glow: '#ffd45a', btn: '#ffd45a', text: '#ffe9b0', deco: ['👑', '⭐', '✨'],
+  galette: { bg: ['#6b3e10', '#a8661a', '#3d2008'], panel: 'rgba(255,248,220,0.95)', tileA: '#ffe9a8', tileB: '#ffd45a', line: '#b8860b88', glow: '#ffd45a', btn: '#ffd45a', text: '#ffe9b0', deco: ['👑', '⭐', '✨'],
     colors: ['#ffd45a', '#f59e0b', '#fde68a', '#fb7185', '#86efac', '#93c5fd', '#c084fc', '#fdba74'] },
-  anniv: { bg: ['#fff4fb', '#eef7ff', '#fffbe6'], panel: 'rgba(255,255,255,0.85)', tileA: '#fff0fa', tileB: '#f0f8ff', line: '#f9a8d488', glow: '#f472b6', btn: '#f472b6', text: '#7a2c57', deco: ['🎈', '🎉', '🎂', '🎁'],
+  anniv: { bg: ['#ffd6ef', '#d6ecff', '#fff6b8'], panel: 'rgba(255,255,255,0.95)', tileA: '#ffd6f0', tileB: '#d6f0ff', line: '#f472b688', glow: '#f472b6', btn: '#f472b6', text: '#7a2c57', deco: ['🎈', '🎉', '🎂', '🎁'],
     colors: ['#f43f5e', '#3b82f6', '#eab308', '#22c55e', '#a855f7', '#f97316', '#06b6d4', '#ec4899'] },
-  halloween: { bg: ['#0d0500', '#1f0b00', '#120018'], panel: 'rgba(30,12,2,0.85)', tileA: '#241006', tileB: '#1d0c04', line: '#ff7a1a55', glow: '#ff7a1a', btn: '#ff7a1a', text: '#ffd7b0', deco: ['🎃', '🦇', '👻', '🕸️'],
+  halloween: { bg: ['#2a0f00', '#6b2400', '#2a0040'], panel: 'rgba(42,18,5,0.92)', tileA: '#ffb070', tileB: '#3b1a0a', line: '#ffb07088', glow: '#ff7a1a', btn: '#ff7a1a', text: '#ffd7b0', deco: ['🎃', '🦇', '👻', '🕸️'],
     colors: ['#ff7a1a', '#a3e635', '#a855f7', '#fde047', '#f43f5e', '#22d3ee', '#fb923c', '#84cc16'] },
 };
 let THEME = THEMES.futur;
@@ -58,7 +56,7 @@ const DOT_STYLE = { futur: 'orb', noel: 'bauble', paques: 'egg', galette: 'coin'
 function setTheme(key) {
   THEME_KEY = THEMES[key] ? key : 'futur';
   THEME = THEMES[THEME_KEY];
-  COLORS = THEME.colors;
+  COLORS = THEME.colors.concat(['#8d99ae', '#c9a227']);
   try { localStorage.setItem('cordes-theme', key); } catch (e) {}
   const root = document.documentElement.style;
   root.setProperty('--accent', THEME.btn);
@@ -74,6 +72,7 @@ const K = Math.SQRT1_2; // inclinaison à 45 degrés : le plateau est écrasé v
 const SQ = Math.SQRT1_2; // rotation à 45 degrés autour de l'axe vertical : le plateau est en losange
 let CX = 0, CY = 0;
 let doneSeen = [];
+let walls = [];
 let cur = null, owner = [], playerPaths = [], drag = null, unlocked = 0, level = 0, fx = [], won = false, bear = null, lastAct = 0, lastC = -1, stress = 0;
 const STRESS_MAX = 12;
 
@@ -83,23 +82,25 @@ function mulberry32(a) {
 }
 
 /* ---------- Génération : chaque niveau a une solution par construction ---------- */
-function tryGen(rnd, size, P, full) {
+function tryGen(rnd, size, P, full, blocked = []) {
   const N = size * size, occ = new Array(N).fill(-1), pairs = [];
+  for (const b of blocked) occ[b] = -2;
+  const avail = N - blocked.length;
   const nb = i => {
     const r = Math.floor(i / size), c = i % size, out = [];
     if (r > 0) out.push(i - size); if (r < size - 1) out.push(i + size);
     if (c > 0) out.push(i - 1); if (c < size - 1) out.push(i + 1);
     return out;
   };
-  const freeN = i => nb(i).filter(j => occ[j] < 0);
-  const avg = N / P;
+  const freeN = i => nb(i).filter(j => occ[j] === -1);
+  const avg = avail / P;
   let covered = 0;
   for (;;) {
-    if (full && covered === N) break;
+    if (full && covered === avail) break;
     if (!full && pairs.length >= P) break;
     if (pairs.length >= 8) return null;
     const starts = [];
-    for (let i = 0; i < N; i++) if (occ[i] < 0 && freeN(i).length > 0) starts.push(i);
+    for (let i = 0; i < N; i++) if (occ[i] === -1 && freeN(i).length > 0) starts.push(i);
     if (!starts.length) { if (full) return null; break; }
     const s0 = starts[Math.floor(rnd() * starts.length)];
     const id = pairs.length, path = [s0];
@@ -121,35 +122,784 @@ function tryGen(rnd, size, P, full) {
     pairs.push({ a: path[0], b: path[path.length - 1] });
     covered += path.length;
   }
-  if (full && covered !== N) return null;
+  if (full && covered !== avail) return null;
   return pairs.length >= 2 ? pairs : null;
 }
 
+function genLegend(k) {
+  const rnd = mulberry32(k * 7919 + 101);
+  const size = Math.min(6 + Math.floor(k / 20), 10);
+  const P = Math.min(4 + Math.floor(k / 20), 10);
+  const W = Math.min(6 + Math.floor(k / 10), Math.floor(size * size * 0.2));
+  for (let i = 0; i < 3000; i++) {
+    const blocked = [];
+    const cnt = Math.max(2, W - Math.floor(i / 500));
+    while (blocked.length < cnt) {
+      const c = Math.floor(rnd() * size * size);
+      if (!blocked.includes(c)) blocked.push(c);
+    }
+    const pairs = tryGen(rnd, size, P, false, blocked);
+    if (pairs && pairs.length === P) return { n: size, pairs, full: false, walls: blocked, legend: true };
+  }
+  return { n: size, pairs: [], full: false, walls: [], legend: true };
+}
+
+function hamPath(rnd, s) {
+  const N = s * s;
+  const nb = i => {
+    const r = Math.floor(i / s), c = i % s, out = [];
+    if (r > 0) out.push(i - s);
+    if (r < s - 1) out.push(i + s);
+    if (c > 0) out.push(i - 1);
+    if (c < s - 1) out.push(i + 1);
+    return out;
+  };
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const vis = new Array(N).fill(false), path = [];
+    let steps = 0;
+    const dfs = cur => {
+      if (++steps > 20000) return false;
+      vis[cur] = true; path.push(cur);
+      if (path.length === N) return true;
+      const opts = nb(cur).filter(j => !vis[j]);
+      opts.sort((x, y) => nb(x).filter(z => !vis[z]).length - nb(y).filter(z => !vis[z]).length || rnd() - 0.5);
+      for (const j of opts) if (dfs(j)) return true;
+      vis[cur] = false; path.pop();
+      return false;
+    };
+    if (dfs(Math.floor(rnd() * N))) return path;
+  }
+  return null;
+}
+function genZip(k) {
+  const rnd = mulberry32(k * 31337 + 7);
+  const s = Math.min(4 + Math.floor(k / 25), 8);
+  const m = Math.min(3 + Math.floor(k / 25), 8);
+  const path = hamPath(rnd, s);
+  if (!path) return { n: s, pairs: [], full: true, walls: [], legend: true, zip: { list: [] } };
+  const N = path.length, inner = new Set();
+  while (inner.size < m - 2) inner.add(1 + Math.floor(rnd() * (N - 2)));
+  const idxs = [0, ...[...inner].sort((x, y) => x - y), N - 1];
+  const list = idxs.map((pi, k2) => [path[pi], k2 + 1]);
+  return { n: s, pairs: [{ a: path[0], b: path[N - 1] }], full: true, walls: [], legend: true, zip: { list } };
+}
+
+
+// Niveau légendaire : un défi de réflexes, sans grille. Des cibles colorées apparaissent
+// et se referment ; il faut toutes les toucher avant qu'elles ne disparaissent.
+function genArcade(k) {
+  return {
+    n: 6, pairs: [], full: false, walls: [], legend: true,
+    arcade: {
+      total: 8 + Math.floor(k / 10),
+      life: Math.max(0.9, 2.2 - k * 0.012),
+      gap: Math.max(0.35, 1.0 - k * 0.006),
+      maxActive: Math.min(1 + Math.floor(k / 30), 4),
+      spawned: 0, cleared: 0, list: [], nextSpawn: -1, failed: false, done: false,
+    },
+  };
+}
+function arcadeStep() {
+  const A = cur.arcade;
+  if (A.failed || A.done) return;
+  if (A.spawned < A.total && t >= A.nextSpawn && A.list.length < A.maxActive) {
+    A.list.push({ x: W * 0.15 + Math.random() * W * 0.7, y: H * 0.24 + Math.random() * H * 0.5, c: COLORS[A.spawned % COLORS.length], born: t });
+    A.spawned++;
+    A.nextSpawn = t + A.gap;
+  }
+  if (A.list.some(tg => t - tg.born > A.life)) arcadeFail();
+}
+function drawArcade() {
+  const A = cur.arcade, R = Math.min(W, H) * 0.055;
+  for (const tg of A.list) {
+    const p = Math.min(1, (t - tg.born) / A.life);
+    ctx.save();
+    ctx.shadowColor = tg.c; ctx.shadowBlur = 24;
+    ctx.beginPath(); ctx.arc(tg.x, tg.y, R, 0, Math.PI * 2);
+    ctx.fillStyle = tg.c; ctx.fill();
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(tg.x, tg.y, R * (1 + (1 - p) * 2), 0, Math.PI * 2);
+    ctx.strokeStyle = tg.c; ctx.lineWidth = 4; ctx.stroke();
+  }
+  ctx.font = 'bold ' + Math.round(Math.min(W, H) * 0.04) + 'px system-ui';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = THEME.text;
+  ctx.fillText(A.cleared + ' / ' + A.total, W / 2, H * 0.17);
+}
+function arcadeTap(e) {
+  const A = cur.arcade;
+  if (A.failed || A.done) return;
+  const R = Math.min(W, H) * 0.055 * 1.3;
+  const k = A.list.findIndex(tg => Math.hypot(e.clientX - tg.x, e.clientY - tg.y) < R);
+  if (k < 0) return;
+  A.list.splice(k, 1);
+  A.cleared++;
+  if (A.cleared >= A.total) { A.done = true; checkWin(); }
+}
+function arcadeFail() {
+  cur.arcade.failed = true;
+  document.getElementById('hint').textContent = 'Raté ! On recommence…';
+  setTimeout(() => setLevel(level), 1200);
+}
+
+// Niveau légendaire façon course infinie : trois voies, des trains à éviter, des pièces à ramasser.
+function genRunner(k) {
+  return {
+    n: 6, pairs: [], full: false, walls: [], legend: true,
+    runner: {
+      goal: 25 + k * 0.25, gap: Math.max(0.4, 0.95 - k * 0.005), speed0: 0.45 + k * 0.003,
+      lane: 0, jt: 0, jumpY: 0, time: 0, coins: 0, objs: [], cs: [], nextSpawn: 0.6,
+      failed: false, done: false, sx: 0, sy: 0,
+    },
+  };
+}
+function laneX(lane, z) { return W / 2 + lane * W * 0.24 * (0.2 + z * 0.8); }
+function zY(z) { return H * 0.3 + Math.pow(z, 1.3) * H * 0.5; }
+function runnerJump(R) { if (R.jt <= 0) R.jt = 0.6; }
+function runnerStep(dt) {
+  const R = cur.runner;
+  if (R.failed || R.done) return;
+  R.time += dt;
+  if (R.jt > 0) { R.jt -= dt; R.jumpY = Math.max(0, Math.sin((0.6 - Math.max(0, R.jt)) / 0.6 * Math.PI)); }
+  else R.jumpY = 0;
+  const sp = Math.min(1.3, R.speed0 + R.time * 0.012);
+  R.nextSpawn -= dt;
+  if (R.nextSpawn <= 0) {
+    R.nextSpawn = R.gap * (0.7 + Math.random() * 0.6);
+    const lane = Math.floor(Math.random() * 3) - 1;
+    R.objs.push({ lane, z: 0, kind: Math.random() < 0.6 ? 'train' : 'block', c: COLORS[Math.floor(Math.random() * COLORS.length)] });
+    if (Math.random() < 0.5) {
+      const cl = Math.floor(Math.random() * 3) - 1;
+      for (let j = 0; j < 3; j++) R.cs.push({ lane: cl, z: -j * 0.08, got: false });
+    }
+  }
+  for (const o of R.objs) o.z += sp * dt;
+  for (const c of R.cs) c.z += sp * dt;
+  R.objs = R.objs.filter(o => o.z < 1.15);
+  R.cs = R.cs.filter(c => c.z < 1.15);
+  for (const o of R.objs) {
+    if (o.lane === R.lane && o.z >= 0.86 && o.z <= 0.97) {
+      if (o.kind === 'train' || R.jumpY < 0.35) { runnerFail(); return; }
+    }
+  }
+  for (const c of R.cs) {
+    if (!c.got && c.lane === R.lane && Math.abs(c.z - 0.9) < 0.06) { c.got = true; R.coins++; }
+  }
+  if (R.time >= R.goal) { R.done = true; checkWin(); }
+}
+function runnerFail() {
+  cur.runner.failed = true;
+  document.getElementById('hint').textContent = 'Aïe ! On recommence…';
+  setTimeout(() => setLevel(level), 1200);
+}
+function drawRunner() {
+  const R = cur.runner;
+  ctx.save();
+  ctx.lineWidth = 3; ctx.strokeStyle = THEME.line;
+  for (const l of [-1.5, -0.5, 0.5, 1.5]) {
+    ctx.beginPath(); ctx.moveTo(laneX(l, 0), zY(0)); ctx.lineTo(laneX(l, 1), zY(1)); ctx.stroke();
+  }
+  ctx.restore();
+  for (const c of R.cs) {
+    if (c.z < 0 || c.got) continue;
+    const s = 0.2 + c.z * 0.8, x = laneX(c.lane, c.z), y = zY(c.z);
+    ctx.beginPath(); ctx.arc(x, y - H * 0.04 * s, 14 * s, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd45a'; ctx.fill();
+  }
+  const objs = R.objs.slice().sort((a, b) => a.z - b.z);
+  for (const o of objs) {
+    if (o.z < 0) continue;
+    const s = 0.2 + o.z * 0.8, x = laneX(o.lane, o.z), y = zY(o.z);
+    const w = W * 0.2 * s, h = (o.kind === 'train' ? H * 0.16 : H * 0.07) * s;
+    ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h, w, h, 12 * s) : rr(x - w / 2, y - h, w, h, 12 * s);
+    ctx.fillStyle = o.kind === 'train' ? o.c : '#3a2e4a'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2; ctx.stroke();
+  }
+  const ps = 0.2 + 0.9 * 0.8;
+  const px = laneX(R.lane, 0.9), py = zY(0.9) - R.jumpY * H * 0.15;
+  ctx.font = Math.round(H * 0.1 * ps) + 'px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.fillText((THEME.deco || ['🏃'])[0], px, py);
+  ctx.font = 'bold ' + Math.round(Math.min(W, H) * 0.035) + 'px system-ui';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillStyle = THEME.text;
+  ctx.fillText('🪙 ' + R.coins, 16, H * 0.14);
+  ctx.fillStyle = THEME.glow;
+  ctx.fillRect(16, H * 0.14 + Math.round(Math.min(W, H) * 0.05), Math.min(W * 0.5, 200) * Math.min(1, R.time / R.goal), 6);
+}
+
+// Niveau légendaire façon toboggan : un bonhomme glisse dans un tube qui serpente.
+// On le déplace à gauche et à droite pour éviter les obstacles et ramasser les étoiles.
+function genSlide(k) {
+  return {
+    n: 6, pairs: [], full: false, walls: [], legend: true,
+    slide: {
+      goal: 220 + k * 6, gap: Math.max(4.5, 9 - k * 0.04), speed: 6 + k * 0.05,
+      D: 0, px: 0, tpx: 0, objs: [], stars: [], nextSpawn: 5, failed: false, done: false, stars_got: 0,
+    },
+  };
+}
+const SLIDE_VIS = 10;
+function trackF(w) { return 0.7 * Math.sin(w * 0.22) + 0.35 * Math.sin(w * 0.61 + 1.3); }
+function sliceS(z) { return 0.12 + 0.88 * z * z; }
+function sliceX(z, w) { return W / 2 + (trackF(w) - trackF(cur.slide.D)) * W * 0.35 * sliceS(z); }
+function sliceR(z) { return W * 0.45 * sliceS(z); }
+function sliceY(z) { return H * 0.3 + z * z * H * 0.6; }
+function slideAim(e) {
+  const R = cur.slide;
+  R.tpx = Math.max(-1, Math.min(1, (e.clientX - W / 2) / sliceR(0.95)));
+}
+function slideStep(dt) {
+  const R = cur.slide;
+  if (R.failed || R.done) return;
+  R.D += R.speed * dt;
+  R.px += (R.tpx - R.px) * Math.min(1, dt * 22);
+  R.nextSpawn -= dt * R.speed;
+  if (R.nextSpawn <= 0) {
+    R.nextSpawn = R.gap * (0.8 + Math.random() * 0.4);
+    const lat = (Math.random() * 2 - 1) * 0.7;
+    R.objs.push({ w: R.D + SLIDE_VIS, lat, c: COLORS[Math.floor(Math.random() * COLORS.length)] });
+    if (Math.random() < 0.6) {
+      const sl = (Math.random() * 2 - 1) * 0.6;
+      for (let j = 0; j < 4; j++) R.stars.push({ w: R.D + SLIDE_VIS + j * 0.6, lat: sl, got: false });
+    }
+  }
+  const px = R.px * sliceR(0.95);
+  for (const o of R.objs) {
+    const z = 1 - (o.w - R.D) / SLIDE_VIS;
+    if (z > 0.9 && z < 1.0 && !o.hit) {
+      const ex = sliceX(z, o.w) + o.lat * sliceR(z);
+      if (Math.abs(ex - (W / 2 + px)) < W * 0.1) { runSlideFail(); return; }
+    }
+  }
+  for (const st of R.stars) {
+    const z = 1 - (st.w - R.D) / SLIDE_VIS;
+    if (!st.got && z > 0.88 && z < 1.0) {
+      const ex = sliceX(z, st.w) + st.lat * sliceR(z);
+      if (Math.abs(ex - (W / 2 + px)) < W * 0.1) { st.got = true; R.stars_got++; }
+    }
+  }
+  R.objs = R.objs.filter(o => o.w - R.D > 0);
+  R.stars = R.stars.filter(st => st.w - R.D > 0);
+  if (R.D >= R.goal) { R.done = true; checkWin(); }
+}
+function runSlideFail() {
+  cur.slide.failed = true;
+  document.getElementById('hint').textContent = 'Oups ! On recommence…';
+  setTimeout(() => setLevel(level), 1200);
+}
+function drawSlide() {
+  const R = cur.slide;
+  // le tube : tranches de l'horizon jusqu'au bonhomme
+  const N = 60;
+  for (let i = N; i > 0; i--) {
+    const z0 = (i - 1) / N, z1 = i / N;
+    const w0 = R.D + (1 - z0) * SLIDE_VIS, w1 = R.D + (1 - z1) * SLIDE_VIS;
+    const x0 = sliceX(z0, w0), x1 = sliceX(z1, w1);
+    const r0 = sliceR(z0), r1 = sliceR(z1), y0 = sliceY(z0), y1 = sliceY(z1);
+    ctx.beginPath();
+    ctx.moveTo(x0 - r0, y0); ctx.lineTo(x0 + r0, y0); ctx.lineTo(x1 + r1, y1); ctx.lineTo(x1 - r1, y1);
+    ctx.closePath();
+    ctx.fillStyle = (i + Math.floor(R.D * 2)) % 2 ? THEME.tileA : THEME.tileB;
+    ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1;
+  }
+  // bords lumineux du tube
+  ctx.strokeStyle = THEME.glow; ctx.lineWidth = 3; ctx.shadowColor = THEME.glow; ctx.shadowBlur = 16;
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const z = i / N, w = R.D + (1 - z) * SLIDE_VIS;
+      const x = sliceX(z, w) + side * sliceR(z), y = sliceY(z);
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.shadowBlur = 0;
+  // obstacles et étoiles, du plus loin au plus près
+  const items = [];
+  for (const o of R.objs) items.push({ z: 1 - (o.w - R.D) / SLIDE_VIS, o, star: false });
+  for (const st of R.stars) if (!st.got) items.push({ z: 1 - (st.w - R.D) / SLIDE_VIS, o: st, star: true });
+  items.sort((a, b) => a.z - b.z);
+  for (const it of items) {
+    if (it.z <= 0 || it.z > 1) continue;
+    const z = it.z, s = sliceS(z);
+    const x = sliceX(z, it.star ? it.o.w : it.o.w) + it.o.lat * sliceR(z), y = sliceY(z);
+    if (it.star) {
+      ctx.beginPath(); ctx.arc(x, y - H * 0.03 * s, H * 0.025 * s, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd45a'; ctx.shadowColor = '#ffd45a'; ctx.shadowBlur = 18; ctx.fill(); ctx.shadowBlur = 0;
+    } else {
+      const w = W * 0.16 * s, h = H * 0.14 * s;
+      ctx.beginPath(); rr(x - w / 2, y - h, w, h, 14 * s);
+      ctx.fillStyle = it.o.c; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2; ctx.stroke();
+    }
+  }
+  // le bonhomme
+  const px = W / 2 + R.px * sliceR(0.95), py = sliceY(0.95);
+  ctx.font = Math.round(H * 0.09) + 'px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.fillText((THEME.deco || ['🏃'])[0], px, py);
+  // progression et étoiles
+  ctx.font = 'bold ' + Math.round(Math.min(W, H) * 0.035) + 'px system-ui';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.fillStyle = THEME.text;
+  ctx.fillText('⭐ ' + R.stars_got, 16, H * 0.14);
+  ctx.fillStyle = THEME.glow;
+  ctx.fillRect(16, H * 0.14 + Math.round(Math.min(W, H) * 0.05), Math.min(W * 0.5, 200) * Math.min(1, R.D / R.goal), 6);
+}
+
+// Niveau légendaire : LANCEUR. Un ciel de coucher de soleil, un lance-pierre, des ballons à faire éclater.
+// On tire l'élastique vers l'arrière, on relâche, la balle suit une trajectoire courbe.
+const LG = 9.8, LB = 0.22;
+function genLanceur(k) {
+  const rnd = mulberry32(k * 911 + 5);
+  const total = 4 + Math.floor(k / 10);
+  const shots = Math.max(total + 1, total + 3 - Math.floor(k / 25));
+  const targets = [], blocks = [];
+  for (let tries = 0; targets.length < total && tries < 800; tries++) {
+    const x = 5 + rnd() * 4.5, y = 0.8 + rnd() * 2.6, r = 0.36 + rnd() * 0.1;
+    if (targets.some(t => Math.hypot(t.x - x, t.y - y) < t.r + r + 0.2)) continue;
+    targets.push({ x, y, r, c: COLORS[targets.length % COLORS.length], alive: true });
+  }
+  const nb = 1 + Math.floor(k / 15);
+  for (let tries = 0; blocks.length < nb && tries < 400; tries++) {
+    const w = 0.5 + rnd() * 0.5, h = 0.8 + rnd() * 1.6, x = 4.5 + rnd() * 4.5;
+    if (blocks.some(b => Math.abs(b.x - x) < (b.w + w) / 2 + 0.3)) continue;
+    blocks.push({ x, w, h });
+  }
+  return {
+    n: 6, pairs: [], full: false, walls: [], legend: true,
+    lanceur: { targets, blocks, total, shots, left: shots, balls: [], drag: null, pops: 0, done: false, failed: false, slingX: 2.0, slingY: 2.0 },
+  };
+}
+function lanceurGeo() {
+  const S = Math.min(W / 13, H / 9);
+  return { S, offX: (W - 13 * S) / 2, baseY: H * 0.88 };
+}
+function toUnits(px, py) {
+  const g = lanceurGeo();
+  return [(px - g.offX) / g.S, (g.baseY - py) / g.S];
+}
+function lanceurPhys(b, dt, L) {
+  b.vy += LG * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+  if (b.y < LB) { b.y = LB; if (b.vy < 0) b.vy = -b.vy * 0.45; b.vx *= 0.9; }
+  for (const bl of L.blocks) {
+    const dx = b.x - bl.x, dy = b.y - bl.h / 2;
+    const ox = bl.w / 2 + LB - Math.abs(dx), oy = bl.h / 2 + LB - Math.abs(dy);
+    if (ox > 0 && oy > 0) {
+      if (ox < oy) { b.x += Math.sign(dx) * ox; b.vx = -b.vx * 0.5; }
+      else { b.y += Math.sign(dy) * oy; b.vy = -b.vy * 0.45; b.vx *= 0.9; }
+    }
+  }
+  for (const t of L.targets) {
+    if (t.alive && Math.hypot(b.x - t.x, b.y - t.y) < t.r + LB) { t.alive = false; L.pops++; }
+  }
+}
+function lanceurStep(dt) {
+  const L = cur.lanceur;
+  if (L.done || L.failed) return;
+  const sub = 4, h = dt / sub;
+  for (let i = 0; i < sub; i++) for (const b of L.balls) lanceurPhys(b, h, L);
+  for (const b of L.balls) {
+    b.age = (b.age || 0) + dt;
+    if (b.age > 8 || (b.y <= LB + 0.02 && Math.abs(b.vx) < 0.4 && Math.abs(b.vy) < 0.8)) b.dead = true;
+  }
+  L.balls = L.balls.filter(b => !b.dead);
+  if (L.pops >= L.total) { L.done = true; checkWin(); return; }
+  if (L.balls.length === 0 && L.left === 0) lanceurFail();
+}
+function lanceurFail() {
+  cur.lanceur.failed = true;
+  document.getElementById('hint').textContent = 'Plus de tirs ! On recommence…';
+  setTimeout(() => setLevel(level), 1400);
+}
+function lanceurDown(e) {
+  const L = cur.lanceur;
+  if (L.left <= 0 || L.balls.length > 0 || L.done || L.failed) return;
+  const [ux, uy] = toUnits(e.clientX, e.clientY);
+  if (Math.hypot(ux - L.slingX, uy - L.slingY) < 1.8) L.drag = { x: ux, y: uy };
+}
+function lanceurMove(e) {
+  const L = cur.lanceur;
+  if (!L.drag) return;
+  const [ux, uy] = toUnits(e.clientX, e.clientY);
+  const dx = ux - L.slingX, dy = uy - L.slingY, m = Math.hypot(dx, dy), max = 2.2, f = m > max ? max / m : 1;
+  L.drag = { x: L.slingX + dx * f, y: L.slingY + dy * f };
+}
+function lanceurUp() {
+  const L = cur.lanceur;
+  if (!L.drag) return;
+  const vx = L.slingX - L.drag.x, vy = L.slingY - L.drag.y;
+  L.drag = null;
+  if (Math.hypot(vx, vy) < 0.3) return;
+  L.balls.push({ x: L.slingX, y: L.slingY, vx: vx * 6, vy: vy * 6, age: 0, dead: false });
+  L.left--;
+}
+function drawLanceur() {
+  const L = cur.lanceur, g = lanceurGeo(), S = g.S;
+  const P = (x, y) => [g.offX + x * S, g.baseY - y * S];
+  // ciel de coucher de soleil
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#ff9a8b'); sky.addColorStop(0.5, '#ffd3a5'); sky.addColorStop(1, '#c7b8ff');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  // nuages qui dérivent
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  for (let i = 0; i < 6; i++) {
+    const cx = (((i * 0.19 + t * 0.012) % 1.3) - 0.15) * W, cy = H * (0.1 + (i % 3) * 0.1);
+    ctx.beginPath(); ctx.ellipse(cx, cy, W * 0.09, H * 0.02, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + W * 0.06, cy + H * 0.005, W * 0.07, H * 0.017, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // colline
+  const hill = ctx.createLinearGradient(0, g.baseY - H * 0.05, 0, H);
+  hill.addColorStop(0, '#7bd389'); hill.addColorStop(1, '#2f7a4a');
+  ctx.beginPath(); ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 8) ctx.lineTo(x, g.baseY + Math.sin(x * 0.012) * H * 0.02);
+  ctx.lineTo(W, H); ctx.closePath(); ctx.fillStyle = hill; ctx.fill();
+  // blocs de bois
+  for (const bl of L.blocks) {
+    const [x0, y0] = P(bl.x - bl.w / 2, bl.h), [x1, y1] = P(bl.x + bl.w / 2, 0);
+    ctx.fillStyle = '#b5835a'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeStyle = '#7a5130'; ctx.lineWidth = 2; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  }
+  // ballons
+  for (const tg of L.targets) {
+    if (!tg.alive) continue;
+    const [x, y] = P(tg.x, tg.y), [, ys] = P(tg.x, tg.y - 0.9);
+    ctx.strokeStyle = 'rgba(60,30,40,0.5)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x, y + tg.r * S * 1.1); ctx.lineTo(x, ys); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y, tg.r * S * 0.9, tg.r * S * 1.1, 0, 0, Math.PI * 2);
+    ctx.fillStyle = tg.c; ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x - tg.r * S * 0.3, y - tg.r * S * 0.4, tg.r * S * 0.2, tg.r * S * 0.3, -0.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fill();
+  }
+  // lance-pierre
+  const [ax, ay] = P(L.slingX, L.slingY), [lx, ly] = P(L.slingX - 0.3, 0), [rx, ry] = P(L.slingX + 0.3, 0);
+  ctx.strokeStyle = '#6b4226'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(ax, ay); ctx.moveTo(rx, ry); ctx.lineTo(ax, ay); ctx.stroke();
+  // trajectoire et élastique
+  const ball = L.drag ? P(L.drag.x, L.drag.y) : [ax, ay];
+  if (L.drag) {
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(ball[0], ball[1]); ctx.lineTo(ax, ay); ctx.stroke();
+    let x = L.slingX, y = L.slingY, vx = (L.slingX - L.drag.x) * 6, vy = (L.slingY - L.drag.y) * 6;
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    for (let i = 0; i < 40; i++) {
+      vy += LG * 0.05; x += vx * 0.05; y += vy * 0.05;
+      if (y < 0) break;
+      const [px, py] = P(x, y);
+      ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // balles en vol
+  const drawBall = (bx, by) => {
+    ctx.beginPath(); ctx.arc(bx, by, LB * S, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 14; ctx.fill(); ctx.shadowBlur = 0;
+  };
+  for (const b of L.balls) { const [bx, by] = P(b.x, b.y); drawBall(bx, by); }
+  if (L.drag || (L.balls.length === 0 && L.left > 0)) drawBall(ball[0], ball[1]);
+  // guide : une main qui montre le lance-pierre quand on peut tirer
+  if (!L.drag && L.balls.length === 0 && L.left > 0 && !L.done) {
+    const bob = Math.sin(t * 3) * H * 0.012;
+    ctx.font = Math.round(H * 0.06) + 'px serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText('👆', ax, ay - H * 0.02 + bob);
+    ctx.font = 'bold ' + Math.round(Math.min(W, H) * 0.032) + 'px system-ui';
+    ctx.fillStyle = '#4a1d3d';
+    ctx.fillText('Tire ici', ax, ay - H * 0.09 + bob);
+  }
+  // compteurs
+  ctx.font = 'bold ' + Math.round(Math.min(W, H) * 0.035) + 'px system-ui';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = '#4a1d3d';
+  ctx.fillText('🏹 ' + L.left, 16, H * 0.14);
+  ctx.textAlign = 'right';
+  ctx.fillText('🎈 ' + L.pops + ' / ' + L.total, W - 16, H * 0.14);
+}
+
+// Niveau légendaire : MONTGOLFIÈRE. Un ballon avance tout seul dans un ciel de coucher de soleil.
+// On maintient le doigt pour monter, on relâche pour descendre, et on passe dans les trouées des nuages.
+function genBalloon(k) {
+  const rnd = mulberry32(k * 577 + 9);
+  const pillars = [], stars = [];
+  const spacing = Math.max(3.4, 4.8 - k * 0.012), gh = Math.max(2.6, 3.8 - k * 0.012);
+  const goal = 60 + k * 1.2;
+  let xw = 10;
+  while (xw < goal + 10) {
+    const gy = 3.2 + rnd() * 3.6;
+    pillars.push({ x: xw, gy, gh });
+    if (rnd() < 0.7) stars.push({ x: xw, y: gy + (rnd() * 2 - 1) * gh * 0.25, got: false });
+    xw += spacing;
+  }
+  return {
+    n: 6, pairs: [], full: false, walls: [], legend: true,
+    balloon: { y: 5, vy: 0, D: 0, goal, speed: 2.6 + k * 0.01, pillars, stars, thrust: false, got: 0, failed: false, done: false },
+  };
+}
+function balloonStep(dt) {
+  const B = cur.balloon;
+  if (B.failed || B.done) return;
+  B.D += B.speed * dt;
+  B.vy += (B.thrust ? 16 : -7) * dt;
+  B.vy = Math.max(-6, Math.min(6, B.vy));
+  B.y += B.vy * dt;
+  if (B.y < 0.5 || B.y > 9.5) { balloonFail(); return; }
+  for (const p of B.pillars) {
+    const rel = p.x - B.D;
+    if (rel > -0.35 && rel < 0.35) {
+      if (B.y < p.gy - p.gh / 2 + 0.35 || B.y > p.gy + p.gh / 2 - 0.35) { balloonFail(); return; }
+    }
+  }
+  for (const st of B.stars) {
+    if (!st.got && Math.abs(st.x - B.D) < 0.5 && Math.abs(st.y - B.y) < 0.9) { st.got = true; B.got++; }
+  }
+  if (B.D >= B.goal) { B.done = true; checkWin(); }
+}
+function balloonFail() {
+  cur.balloon.failed = true;
+  document.getElementById('hint').textContent = 'Oups ! On recommence…';
+  setTimeout(() => setLevel(level), 1200);
+}
+function drawBalloon() {
+  const B = cur.balloon;
+  const sx = W * 0.22, pxu = W / 10;
+  const toY = y => H * 0.9 - (y / 10) * H * 0.75;
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#ffb3c6'); sky.addColorStop(0.5, '#ffe0b2'); sky.addColorStop(1, '#b8c6ff');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  // nuages du fond
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  for (let i = 0; i < 7; i++) {
+    const cx = (((i * 0.23 - B.D * 0.02) % 1.3) + 1.3) % 1.3 * W - W * 0.1, cy = H * (0.12 + (i % 4) * 0.12);
+    ctx.beginPath(); ctx.ellipse(cx, cy, W * 0.08, H * 0.02, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // nuages obstacles : au-dessus et au-dessous de la trouée
+  // poteaux : blancs, bordés de violet, avec une ombre pour bien les voir
+  const cloud = (x, y0, y1) => {
+    const top = Math.min(y0, y1), len = Math.abs(y1 - y0), cw = W * 0.07;
+    ctx.save();
+    ctx.shadowColor = 'rgba(60,20,80,0.45)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4;
+    ctx.fillStyle = '#ffffff';
+    rr(x, top, cw, len, 18); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 5; ctx.strokeStyle = '#6a3f9a';
+    rr(x, top, cw, len, 18); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + cw / 2, top, W * 0.05, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + cw / 2, top + len, W * 0.05, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  };
+  for (const p of B.pillars) {
+    const rel = p.x - B.D;
+    const x = sx + rel * pxu;
+    if (x < -W * 0.2 || x > W * 1.1) continue;
+    cloud(x, toY(10), toY(p.gy + p.gh / 2));
+    cloud(x, toY(0), toY(p.gy - p.gh / 2));
+  }
+  // étoiles dans les trouées
+  for (const st of B.stars) {
+    if (st.got) continue;
+    const x = sx + (st.x - B.D) * pxu;
+    if (x < -20 || x > W + 20) continue;
+    ctx.beginPath(); ctx.arc(x, toY(st.y), W * 0.02, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffd45a'; ctx.shadowColor = '#ffd45a'; ctx.shadowBlur = 16; ctx.fill(); ctx.shadowBlur = 0;
+  }
+  // montgolfière : ballon, nacelle et cordes
+  const by = toY(B.y), r = W * 0.06;
+  ctx.strokeStyle = 'rgba(80,40,60,0.6)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(sx - r * 0.4, by + r * 1.3); ctx.lineTo(sx - r * 0.3, by + r * 2.1);
+  ctx.moveTo(sx + r * 0.4, by + r * 1.3); ctx.lineTo(sx + r * 0.3, by + r * 2.1); ctx.stroke();
+  ctx.fillStyle = '#8b5a3c'; ctx.fillRect(sx - r * 0.35, by + r * 2.1, r * 0.7, r * 0.4);
+  const bal = ctx.createRadialGradient(sx - r * 0.3, by - r * 0.4, r * 0.1, sx, by, r * 1.2);
+  bal.addColorStop(0, '#fff3b0'); bal.addColorStop(1, '#ff8fab');
+  ctx.beginPath(); ctx.ellipse(sx, by, r, r * 1.2, 0, 0, Math.PI * 2); ctx.fillStyle = bal; ctx.fill();
+  ctx.fillStyle = '#8ecae6';
+  ctx.beginPath(); ctx.ellipse(sx, by + r * 0.1, r * 0.35, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+  // progression et étoiles
+  ctx.font = 'bold ' + Math.round(Math.min(W, H) * 0.035) + 'px system-ui';
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = '#4a1d3d';
+  ctx.fillText('⭐ ' + B.got, 16, H * 0.14);
+  ctx.fillStyle = '#ff8fab';
+  ctx.fillRect(16, H * 0.14 + Math.round(Math.min(W, H) * 0.05), Math.min(W * 0.5, 200) * Math.min(1, B.D / B.goal), 6);
+}
+
+// Niveau légendaire : FLAPPY BURST. Le Flappy Bird classique : l'oiseau tombe tout seul,
+// on tape pour battre des ailes, et il faut passer entre les tuyaux.
+function genFlappy(k) {
+  const rnd = mulberry32(k * 1213 + 17);
+  const need = 15 + Math.floor(k / 10);
+  const pipes = [];
+  const gh = Math.max(2.4, 3.4 - k * 0.01), spacing = Math.max(3.2, 3.8 - k * 0.006);
+  let x = 6;
+  for (let i = 0; i < need + 4; i++) {
+    pipes.push({ x, gy: 3 + rnd() * 4, gh, counted: false });
+    x += spacing;
+  }
+  return {
+    n: 6, pairs: [], full: false, walls: [], legend: true,
+    flappy: { y: 5, vy: 0, D: 0, speed: 3 + k * 0.02, pipes, need, passed: 0, failed: false, done: false },
+  };
+}
+function flappyFlap() {
+  const F = cur.flappy;
+  if (!F || F.failed || F.done) return;
+  F.vy = 5.2;
+}
+function flappyStep(dt) {
+  const F = cur.flappy;
+  if (F.failed || F.done) return;
+  F.D += F.speed * dt;
+  F.vy = Math.max(-7, F.vy - 14 * dt);
+  F.y += F.vy * dt;
+  if (F.y < 0.3 || F.y > 9.7) { flappyFail(); return; }
+  for (const p of F.pipes) {
+    const rel = p.x - F.D;
+    if (rel < 0.55 && rel > -0.55) {
+      if (F.y < p.gy - p.gh / 2 + 0.25 || F.y > p.gy + p.gh / 2 - 0.25) { flappyFail(); return; }
+    }
+    if (!p.counted && p.x < F.D - 0.55) { p.counted = true; F.passed++; }
+  }
+  if (F.passed >= F.need) { F.done = true; checkWin(); }
+}
+function flappyFail() {
+  cur.flappy.failed = true;
+  document.getElementById('hint').textContent = 'Crash ! On recommence…';
+  setTimeout(() => setLevel(level), 1200);
+}
+function drawFlappy() {
+  const F = cur.flappy, pxu = W / 8, sx = W * 0.28;
+  const toY = y => H * 0.9 - (y / 10) * H * 0.8;
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#9be7ff'); sky.addColorStop(1, '#ffe9b8');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  const sun = ctx.createRadialGradient(W * 0.8, H * 0.18, 0, W * 0.8, H * 0.18, W * 0.35);
+  sun.addColorStop(0, 'rgba(255,255,230,0.75)'); sun.addColorStop(1, 'rgba(255,255,230,0)');
+  ctx.fillStyle = sun; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  for (let i = 0; i < 5; i++) {
+    const cx = ((((i * 0.27 - t * 0.02 - F.D * 0.01) % 1.3) + 1.3) % 1.3) * W - W * 0.1, cy = H * (0.1 + (i % 3) * 0.12);
+    ctx.beginPath();
+    ctx.arc(cx, cy, W * 0.05, 0, Math.PI * 2); ctx.arc(cx + W * 0.05, cy - H * 0.012, W * 0.065, 0, Math.PI * 2);
+    ctx.arc(cx + W * 0.11, cy, W * 0.05, 0, Math.PI * 2); ctx.fill();
+  }
+  const pw = 0.9;
+  for (const p of F.pipes) {
+    const x = sx + (p.x - F.D) * pxu, w = pw * pxu;
+    if (x < -w * 2 || x > W + w) continue;
+    const gTop = toY(p.gy + p.gh / 2), gBot = toY(p.gy - p.gh / 2), g0 = toY(0);
+    const pc = '#6fe39a';
+    const body = (y, h) => {
+      const g = ctx.createLinearGradient(x, 0, x + w, 0);
+      g.addColorStop(0, pc); g.addColorStop(0.3, 'rgba(255,255,255,0.55)'); g.addColorStop(0.6, pc); g.addColorStop(1, 'rgba(0,0,0,0.35)');
+      ctx.fillStyle = g; rr(x, y, w, h, 8); ctx.fill();
+    };
+    const cap = y => {
+      const cw = w * 1.25, cx0 = x - (cw - w) / 2, chh = 0.4 * pxu;
+      const g = ctx.createLinearGradient(cx0, 0, cx0 + cw, 0);
+      g.addColorStop(0, pc); g.addColorStop(0.3, 'rgba(255,255,255,0.7)'); g.addColorStop(1, 'rgba(0,0,0,0.3)');
+      ctx.fillStyle = g; rr(cx0, y, cw, chh, 10); ctx.fill();
+    };
+    body(0, gTop); cap(gTop - 0.4 * pxu);
+    body(gBot, g0 - gBot); cap(gBot);
+    // visage joyeux sur l'embout du haut
+    const fx0 = x + w / 2, fy0 = gTop - 0.2 * pxu;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(fx0 - w * 0.18, fy0 - 0.04 * pxu, 0.1 * pxu, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(fx0 + w * 0.18, fy0 - 0.04 * pxu, 0.1 * pxu, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2b1b3d';
+    ctx.beginPath(); ctx.arc(fx0 - w * 0.18, fy0 - 0.02 * pxu, 0.05 * pxu, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(fx0 + w * 0.18, fy0 - 0.02 * pxu, 0.05 * pxu, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#2b1b3d'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(fx0, fy0 + 0.02 * pxu, 0.2 * pxu, 0.15, Math.PI - 0.15); ctx.stroke();
+  }
+  // sol
+  const g0 = toY(0);
+  const gr = ctx.createLinearGradient(0, g0, 0, H);
+  gr.addColorStop(0, '#ffd98a'); gr.addColorStop(1, '#f5b95a');
+  ctx.fillStyle = gr; ctx.fillRect(0, g0, W, H - g0);
+  ctx.fillStyle = '#7ed957'; ctx.fillRect(0, g0, W, H * 0.025);
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  for (let x = -((F.D * pxu) % 40); x < W; x += 40) ctx.fillRect(x, g0 + H * 0.05, 20, 4);
+  // oiseau
+  const by = toY(F.y);
+  ctx.font = Math.round(H * 0.06) + 'px serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  // traînée d'étoiles qui pétillent derrière l'oiseau
+  for (let i = 0; i < 6; i++) {
+    const ex = sx - (i + 1) * W * 0.035 + Math.sin(t * 6 + i) * 4;
+    const ey = by + Math.sin(t * 4 + i * 1.3) * H * 0.012;
+    ctx.globalAlpha = 0.9 - i * 0.13;
+    ctx.font = Math.round(H * (0.03 - i * 0.002)) + 'px serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = COLORS[i % COLORS.length];
+    ctx.fillText('✦', ex, ey);
+  }
+  ctx.globalAlpha = 1;
+  // oiseau jaune dessiné à la main, tourné vers la droite
+  const R0 = H * 0.035;
+  ctx.save(); ctx.translate(sx, by); ctx.rotate(Math.max(-0.5, Math.min(0.6, -F.vy * 0.08)));
+  ctx.scale(1 + 0.06 * Math.sin(t * 14), 1 - 0.06 * Math.sin(t * 14));
+  ctx.beginPath(); ctx.ellipse(0, 0, R0 * 1.25, R0, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffd21f'; ctx.fill(); ctx.strokeStyle = '#b58a00'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(-R0 * 0.35, R0 * 0.15, R0 * 0.55, R0 * 0.35, 0.2, 0, Math.PI * 2);
+  ctx.fillStyle = '#f2b705'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(R0 * 1.1, -R0 * 0.1); ctx.lineTo(R0 * 1.8, R0 * 0.1); ctx.lineTo(R0 * 1.1, R0 * 0.3); ctx.closePath();
+  ctx.fillStyle = '#ff8a00'; ctx.fill();
+  ctx.beginPath(); ctx.arc(R0 * 0.5, -R0 * 0.3, R0 * 0.22, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+  ctx.beginPath(); ctx.arc(R0 * 0.56, -R0 * 0.3, R0 * 0.11, 0, Math.PI * 2); ctx.fillStyle = '#222'; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(R0 * 0.2, R0 * 0.25, R0 * 0.22, R0 * 0.14, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,110,150,0.75)'; ctx.fill();
+  ctx.restore();
+  // score
+  ctx.font = 'bold ' + Math.round(Math.min(W, H) * 0.09) + 'px system-ui';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.lineWidth = 8; ctx.strokeStyle = '#2b2b2b'; ctx.strokeText(String(F.passed), W / 2, H * 0.1);
+  ctx.fillStyle = '#ffffff'; ctx.fillText(String(F.passed), W / 2, H * 0.1);
+  ctx.font = 'bold ' + Math.round(Math.min(W, H) * 0.03) + 'px system-ui';
+  ctx.fillStyle = '#2b2b2b';
+  ctx.fillText('objectif : ' + F.need, W / 2, H * 0.22);
+}
+
 function gen(k) {
+  if ((k + 1) % 10 === 0) return genFlappy(k);
+  // niveau 5 : une petite grille 3×3, plus facile à comprendre
+  if (k === 4) return { n: 3, pairs: [{ a: 0, b: 8 }, { a: 3, b: 6 }], full: true, walls: [] };
+  // niveau 15 : une grille 4×4 avec trois couloirs bien droits, plus facile
+  if (k === 14) return { n: 4, pairs: [{ a: 0, b: 3 }, { a: 4, b: 7 }, { a: 8, b: 12 }], full: true, walls: [] };
   const rnd = mulberry32(k * 104729 + 3);
   const size = Math.min(4 + Math.floor(k / 10), 9);
   const P = Math.min(2 + Math.floor(k / 8), 8);
-  for (let i = 0; i < 600; i++) {
-    const pairs = tryGen(rnd, size, P, true);
-    if (pairs) return { n: size, pairs, full: true };
+  for (let i = 0; i < 2000; i++) {
+    // un niveau spécial sur dix : des cases noires que les fils ne peuvent pas traverser
+    const blocked = [];
+    if (false) { // plus de cases noires sur les niveaux normaux
+      const cnt = Math.max(1, 3 + Math.floor(k / 20) - Math.floor(i / 300));
+      while (blocked.length < cnt) {
+        const c = Math.floor(rnd() * size * size);
+        if (!blocked.includes(c)) blocked.push(c);
+      }
+    }
+    const pairs = tryGen(rnd, size, P, true, blocked);
+    if (pairs) return { n: size, pairs, full: true, walls: blocked };
   }
   for (let i = 0; i < 600; i++) {
     const pairs = tryGen(rnd, size, P, false);
-    if (pairs) return { n: size, pairs, full: false };
+    if (pairs) return { n: size, pairs, full: false, walls: [] };
   }
-  return { n: size, pairs: [], full: false };
+  return { n: size, pairs: [], full: false, walls: [] };
 }
 
 /* ---------- Niveau ---------- */
 function setLevel(k) {
   level = k;
+  try { localStorage.setItem('cordes-cur', String(k)); } catch (e) {}
   cur = gen(k);
   n = cur.n;
+  walls = new Array(n * n).fill(false);
+  (cur.walls || []).forEach(i => walls[i] = true);
   playerPaths = cur.pairs.map(() => null);
   owner = new Array(n * n).fill(-1);
   drag = null; fx = []; won = false; doneSeen = []; bear = null; lastAct = t; lastC = -1; stress = 0;
   layout();
-  document.getElementById('title').textContent = 'Niveau ' + (k + 1) + ' sur ' + TOTAL;
+  document.getElementById('title').textContent = 'Niveau ' + (k + 1) + ' sur ' + TOTAL + ((k + 1) % 10 === 0 ? ' · ★ LÉGENDAIRE ★' : '');
   document.getElementById('hint').textContent = 'Glisse depuis un point pour tracer un chemin jusqu\u2019au point de même couleur. Les chemins ne se croisent jamais.';
   document.getElementById('next').hidden = true;
   const wb = document.getElementById('winBtn');
@@ -182,9 +932,16 @@ function cellAt(x, y) {
 /* ---------- Saisie ---------- */
 cv.addEventListener('pointerdown', e => {
   if (won) { goNext(); return; }
+  if (cur && cur.flappy) { flappyFlap(); return; }
+  if (cur && cur.balloon) { cur.balloon.thrust = true; return; }
+  if (cur && cur.lanceur) { lanceurDown(e); return; }
+  if (cur && cur.slide) { slideAim(e); return; }
+  if (cur && cur.runner) { runnerDown(e); return; }
+  if (cur && cur.arcade) { arcadeTap(e); return; }
   if (!cur || bear) return;
   const i = cellAt(e.clientX, e.clientY);
   if (i < 0) return;
+  if (cur.zip && i !== cur.pairs[0].a) return;
   let c = dotOf(i);
   if (c >= 0) {
     playerPaths[c] = [i];
@@ -199,32 +956,111 @@ cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
 });
 
-cv.addEventListener('pointermove', e => {
-  if (!drag || bear || !playerPaths[drag.c]) return;
-  lastAct = t; lastC = drag.c;
-  const i = cellAt(e.clientX, e.clientY);
-  if (i < 0) return;
+// Ligne de cases entre deux positions : le tracé suit le doigt même quand il va vite
+function lineCells(a, b) {
+  let c0 = a % n, r0 = Math.floor(a / n);
+  const c1 = b % n, r1 = Math.floor(b / n);
+  const dx = Math.abs(c1 - c0), dy = -Math.abs(r1 - r0);
+  const sx = c0 < c1 ? 1 : -1, sy = r0 < r1 ? 1 : -1;
+  let err = dx + dy;
+  const out = [];
+  for (;;) {
+    out.push(r0 * n + c0);
+    if (c0 === c1 && r0 === r1) break;
+    const e2 = 2 * err;
+    if (e2 >= dy) { err += dy; c0 += sx; }
+    if (e2 <= dx) { err += dx; r0 += sy; }
+  }
+  return out;
+}
+function tryStep(j) {
   const p = playerPaths[drag.c];
+  if (!p) return;
   const last = p[p.length - 1];
-  if (i === last || !adj(i, last)) return;
-  if (p.length >= 2 && i === p[p.length - 2]) { p.pop(); rebuildOwner(); return; }
-  if (isDone(drag.c) || p.includes(i)) return;
-  const d = dotOf(i);
+  if (j === last || !adj(j, last) || walls[j]) return;
+  if (p.length >= 2 && j === p[p.length - 2]) { p.pop(); rebuildOwner(); return; }
+  if (isDone(drag.c) || p.includes(j)) return;
+  if (cur.zip) {
+    if (last === cur.pairs[0].b) return;
+    const list = new Map(cur.zip.list.map(([idx, num]) => [idx, num]));
+    const visited = p.filter(x => list.has(x)).length;
+    if (list.has(j) && list.get(j) !== visited + 1) return;
+  }
+  const d = dotOf(j);
   if (d >= 0 && d !== drag.c) return;
-  if (owner[i] >= 0 && owner[i] !== drag.c) return;
-  p.push(i);
+  if (owner[j] >= 0 && owner[j] !== drag.c) return;
+  p.push(j);
   rebuildOwner();
+}
+function stepTo(x, y) {
+  const i = cellAt(x, y);
+  const p = playerPaths[drag.c];
+  if (i < 0 || !p) return;
+  const cells = lineCells(p[p.length - 1], i);
+  for (let k = 1; k < cells.length; k++) tryStep(cells[k]);
   checkWin();
   updateHint();
+}
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  // on traite chaque position intermédiaire fournie par le navigateur, pour ne rien rater
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  for (const ev of evs) stepTo(ev.clientX, ev.clientY);
 });
 
 const release = () => { drag = null; checkWin(); updateHint(); };
 cv.addEventListener('pointerup', release);
 cv.addEventListener('pointercancel', release);
+cv.addEventListener('pointerup', e => { if (cur && cur.runner) runnerUp(e); });
+cv.addEventListener('pointermove', e => { if (cur && cur.slide) slideAim(e); if (cur && cur.lanceur) lanceurMove(e); });
+cv.addEventListener('pointerup', e => { if (cur && cur.lanceur) lanceurUp(e); if (cur && cur.balloon) cur.balloon.thrust = false; });
+cv.addEventListener('pointercancel', () => { if (cur && cur.balloon) cur.balloon.thrust = false; });
+function runnerDown(e) { cur.runner.sx = e.clientX; cur.runner.sy = e.clientY; }
+function runnerUp(e) {
+  const R = cur.runner, dx = e.clientX - R.sx, dy = e.clientY - R.sy;
+  if (Math.abs(dx) > 30 && Math.abs(dx) > Math.abs(dy)) R.lane = Math.max(-1, Math.min(1, R.lane + (dx > 0 ? 1 : -1)));
+  else runnerJump(R);
+}
+window.addEventListener('keydown', e => {
+  if (cur && cur.flappy && (e.key === ' ' || e.key === 'ArrowUp')) { flappyFlap(); return; }
+  if (!cur || !cur.runner) return;
+  const R = cur.runner;
+  if (e.key === 'ArrowLeft') R.lane = Math.max(-1, R.lane - 1);
+  else if (e.key === 'ArrowRight') R.lane = Math.min(1, R.lane + 1);
+  else if (e.key === 'ArrowUp' || e.key === ' ') runnerJump(R);
+});
 
 function updateHint() {
   if (won || !cur) return;
-  const empty = owner.filter(v => v < 0).length;
+  if (cur.flappy) {
+    document.getElementById('hint').textContent = 'Tape pour faire battre les ailes, passe entre les tuyaux !';
+    return;
+  }
+  if (cur.balloon) {
+    document.getElementById('hint').textContent = 'Maintiens le doigt pour monter, relâche pour descendre. Passe dans les trouées !';
+    return;
+  }
+  if (cur.lanceur) {
+    document.getElementById('hint').textContent = 'Pose le doigt sur le lance-pierre, tire vers l’arrière, puis relâche. Fais éclater tous les ballons !';
+    return;
+  }
+  if (cur.slide) {
+    document.getElementById('hint').textContent = 'Glisse à gauche ou à droite : le bonhomme suit ton doigt.';
+    return;
+  }
+  if (cur.runner) {
+    document.getElementById('hint').textContent = 'Glisse à gauche ou à droite pour changer de voie, vers le haut pour sauter.';
+    return;
+  }
+  if (cur.arcade) {
+    document.getElementById('hint').textContent = 'Touche les cibles colorées avant qu’elles ne se referment.';
+    return;
+  }
+  if (cur.zip) {
+    document.getElementById('hint').textContent = 'Suis les numéros dans l\u2019ordre, sans te croiser, et remplis toute la grille.';
+    return;
+  }
+  const empty = owner.filter((v, i) => v === -1 && !walls[i]).length;
   document.getElementById('hint').textContent = cur.full && empty > 0
     ? 'Il reste ' + empty + ' case(s) vide(s) : remplis toute la grille.'
     : 'Glisse depuis un point pour tracer un chemin jusqu\u2019au point de même couleur. Les chemins ne se croisent jamais.';
@@ -267,9 +1103,15 @@ function burstGlyphs(x, y) {
 
 function checkWin() {
   if (won || !cur) return;
+  if (cur.arcade && !cur.arcade.done) return;
+  if (cur.runner && !cur.runner.done) return;
+  if (cur.slide && !cur.slide.done) return;
+  if (cur.lanceur && !cur.lanceur.done) return;
+  if (cur.balloon && !cur.balloon.done) return;
+  if (cur.flappy && !cur.flappy.done) return;
   celebratePairs();
   if (!cur.pairs.every((_, c) => isDone(c))) return;
-  if (cur.full && owner.some(v => v < 0)) return;
+  if (cur.full && owner.some((v, i) => v === -1 && !walls[i])) return;
   won = true;
   document.getElementById('hint').textContent = 'Bravo ! Grille remplie, tous les chemins sont reliés.';
   document.getElementById('next').hidden = false;
@@ -279,7 +1121,7 @@ function checkWin() {
     wb.id = 'winBtn';
     wb.textContent = 'Niveau suivant \u279C';
     wb.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;background:var(--accent,#00e5ff);color:#111;font-size:18px;padding:18px 30px;border-radius:6px;';
-    wb.addEventListener('click', goNext);
+    wb.addEventListener('pointerdown', goNext);
     document.body.appendChild(wb);
   }
   wb.hidden = false;
@@ -289,8 +1131,24 @@ function checkWin() {
   }
 }
 
-document.getElementById('restart').addEventListener('click', () => setLevel(level));
-document.getElementById('next').addEventListener('click', goNext);
+// Tout effacer : retour au niveau 1 et progression remise à zéro (deux clics pour confirmer)
+let resetArmed = false;
+document.getElementById('reset0').addEventListener('pointerdown', e => {
+  const b = e.currentTarget;
+  if (!resetArmed) {
+    resetArmed = true;
+    b.textContent = 'Confirmer ?';
+    setTimeout(() => { resetArmed = false; b.textContent = 'Tout effacer'; }, 3000);
+    return;
+  }
+  resetArmed = false;
+  b.textContent = 'Tout effacer';
+  unlocked = 0;
+  try { localStorage.setItem('cordes-u', '0'); } catch (err) {}
+  setLevel(0);
+});
+document.getElementById('restart').addEventListener('pointerdown', () => setLevel(level));
+document.getElementById('next').addEventListener('pointerdown', goNext);
 
 function goNext() {
   if (level + 1 < TOTAL) setLevel(level + 1);
@@ -364,7 +1222,7 @@ function drawBG() {
   ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
   const f = v => ((v % 1) + 1) % 1;
   for (const b of BUB) {
-    let x, y, rot = 0, alpha = 0.35, glyph = null;
+    let x, y, rot = 0, alpha = 0.5, glyph = null;
     const pick = THEME.deco ? THEME.deco[Math.floor(b.ph * 10) % THEME.deco.length] : null;
     switch (THEME_KEY) {
       case 'noel':        // neige qui tombe doucement
@@ -540,16 +1398,19 @@ function drawMascots() {
 
 function drawBoard() {
   const pad = 0.3;
+  const leg = cur && cur.legend;
+  const tileA = leg ? '#2a2110' : THEME.tileA;
+  const tileB = leg ? '#33290f' : THEME.tileB;
   ctx.save();
   quad(-pad, -pad, n + pad, n + pad, 0);
   ctx.shadowColor = THEME.glow + '66'; ctx.shadowBlur = 30;
-  ctx.fillStyle = THEME.panel; ctx.fill();
+  ctx.fillStyle = leg ? '#1a1408ee' : THEME.panel; ctx.fill();
   ctx.restore();
   ctx.lineWidth = 1;
   for (let i = 0; i < n * n; i++) {
     const c = i % n, r = Math.floor(i / n);
     quad(c + 0.08, r + 0.08, c + 0.92, r + 0.92, 0);
-    ctx.fillStyle = (c + r) % 2 ? THEME.tileB : THEME.tileA;
+    ctx.fillStyle = walls[i] ? '#1b1430' : (c + r) % 2 ? tileB : tileA;
     ctx.fill();
     // une vague de courant traverse le damier en diagonale
     // chaque case a son propre rythme, donc le courant n'est jamais régulier
@@ -674,6 +1535,19 @@ function drawDots() {
         }
       }
     });
+  });
+}
+
+function drawZipNums() {
+  if (!cur.zip) return;
+  cur.zip.list.forEach(([idx, num]) => {
+    const [x, y] = center(idx);
+    ctx.beginPath(); ctx.arc(x, y, cs * 0.22, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.font = 'bold ' + Math.round(cs * 0.3) + 'px system-ui';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#1a1408';
+    ctx.fillText(String(num), x, y + 1);
   });
 }
 
@@ -803,7 +1677,13 @@ function frame(now) {
   drawBG();
   drawThemeLayer();
   drawMascots();
-  if (cur) { drawBoard(); drawPipes(); drawDots(); if (bear) updateBear(); }
+  if (cur && cur.flappy) { flappyStep(dt); drawFlappy(); }
+  else if (cur && cur.balloon) { balloonStep(dt); drawBalloon(); }
+  else if (cur && cur.lanceur) { lanceurStep(dt); drawLanceur(); }
+  else if (cur && cur.slide) { slideStep(dt); drawSlide(); }
+  else if (cur && cur.runner) { runnerStep(dt); drawRunner(); }
+  else if (cur && cur.arcade) { arcadeStep(); drawArcade(); }
+  else if (cur) { drawBoard(); drawPipes(); drawDots(); drawZipNums(); if (bear) updateBear(); }
   drawFx();
   requestAnimationFrame(frame);
 }
@@ -816,15 +1696,16 @@ for (const [k, name] of TLIST) {
   const b = document.createElement('button');
   b.textContent = name;
   b.dataset.t = k;
-  b.addEventListener('click', () => setTheme(k));
+  b.addEventListener('pointerdown', () => setTheme(k));
   tb.appendChild(b);
 }
 let savedTheme = 'futur';
 try { savedTheme = localStorage.getItem('cordes-theme') || 'futur'; } catch (e) {}
 setTheme(savedTheme);
-setLevel(Math.min(unlocked, TOTAL - 1));
+let startLevel = unlocked;
+try { const v = localStorage.getItem('cordes-cur'); if (v !== null) startLevel = +v; } catch (e) {}
+setLevel(Math.max(0, Math.min(startLevel, TOTAL - 1)));
 requestAnimationFrame(frame);
 </script>
-<script>if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 </body>
 </html>
