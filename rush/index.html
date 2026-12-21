@@ -134,15 +134,19 @@ const TRAFFIC_COLORS=['#4fe3ff','#ffe066','#7bff9e','#ffffff','#ff9f43'];
 resize();
 
 // Générateur pseudo-aléatoire déterministe
-let seed=2026;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+let seed=1+Math.floor(Math.random()*2147483646);const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 
 // Géométrie fermée du circuit, échantillonnée à intervalles de longueur égale.
 // Le rendu des virages et la mini-carte utilisent ces mêmes points.
 function makeCircuit(){
   const samples=12000,curve=[],lengths=[0];
+  const harmonics=[2,3,4,5].map((frequency,i)=>({
+    frequency,amplitude:(.07+rnd()*.16)/(1+i*.35),phase:rnd()*Math.PI*2
+  }));
   for(let i=0;i<=samples;i++){
     const a=2*Math.PI*(i%samples)/samples;
-    const r=1+.22*Math.cos(3*a+.4)+.13*Math.sin(2*a)+.08*Math.cos(5*a);
+    let r=1;
+    for(const h of harmonics)r+=h.amplitude*Math.cos(h.frequency*a+h.phase);
     const p={x:r*Math.cos(a),y:r*Math.sin(a)};
     if(i)lengths.push(lengths[i-1]+Math.hypot(p.x-curve[i-1].x,p.y-curve[i-1].y));
     curve.push(p);
@@ -158,31 +162,39 @@ function makeCircuit(){
   }
   return points;
 }
-const circuit=makeCircuit();
-const segs=circuit.map((p,i)=>{
-  const prev=circuit[(i+N-1)%N],next=circuit[(i+1)%N];
-  const incoming=Math.atan2(p.y-prev.y,p.x-prev.x);
-  const outgoing=Math.atan2(next.y-p.y,next.x-p.x);
-  const turn=Math.atan2(Math.sin(outgoing-incoming),Math.cos(outgoing-incoming));
-  return {c:turn*SEG/ROAD/CK,
-    y:520*Math.sin(2*Math.PI*3*i/N)+220*Math.sin(2*Math.PI*7*i/N),sp:[]};
-});
+let circuit=[],segs=[];
+function generateCircuit(){
+  circuit=makeCircuit();
+  const phase1=rnd()*Math.PI*2,phase2=rnd()*Math.PI*2,phase3=rnd()*Math.PI*2;
+  segs=circuit.map((p,i)=>{
+    const prev=circuit[(i+N-1)%N],next=circuit[(i+1)%N];
+    const incoming=Math.atan2(p.y-prev.y,p.x-prev.x);
+    const outgoing=Math.atan2(next.y-p.y,next.x-p.x);
+    const turn=Math.atan2(Math.sin(outgoing-incoming),Math.cos(outgoing-incoming));
+    const a=2*Math.PI*i/N;
+    return {c:turn*SEG/ROAD/CK,
+      y:1550*Math.sin(3*a+phase1)+680*Math.sin(5*a+phase2)+270*Math.sin(8*a+phase3),sp:[]};
+  });
+  segs.forEach((s,i)=>{
+    if(i%5===0){
+      s.sp.push({o:-1.5-rnd()*0.6,k:rnd()<0.5?'tower':'beacon'});
+      s.sp.push({o:1.5+rnd()*0.6,k:rnd()<0.5?'tower':'beacon'});
+    }
+  });
+}
+generateCircuit();
 function elevationAt(atPos){
   const u=((atPos/TL%1)+1)%1*N,i=Math.floor(u),t=u-i;
   return segs[i].y+(segs[(i+1)%N].y-segs[i].y)*t;
 }
-segs.forEach((s,i)=>{
-  if(i%5===0){
-    s.sp.push({o:-1.5-rnd()*0.6,k:rnd()<0.5?'tower':'beacon'});
-    s.sp.push({o:1.5+rnd()*0.6,k:rnd()<0.5?'tower':'beacon'});
-  }
-});
-
 // Projection à échelle uniforme de la géométrie réelle du circuit.
 const mapCanvas=document.getElementById('map'),mapCtx=mapCanvas.getContext('2d');
 const mapCache=document.createElement('canvas'),mapPoints=[];
 mapCanvas.width=mapCache.width=320;mapCanvas.height=mapCache.height=240;
-{
+function rebuildMap(){
+  mapPoints.length=0;
+  const g=mapCache.getContext('2d');
+  g.clearRect(0,0,320,240);
   let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
   for(let i=0;i<N;i++){
     const p=circuit[i];
@@ -194,7 +206,6 @@ mapCanvas.width=mapCache.width=320;mapCanvas.height=mapCache.height=240;
     x:160+(circuit[i].x-(minX+maxX)/2)*scale,
     y:120+(circuit[i].y-(minY+maxY)/2)*scale
   });
-  const g=mapCache.getContext('2d');
   g.beginPath();g.moveTo(mapPoints[0].x,mapPoints[0].y);
   for(const p of mapPoints)g.lineTo(p.x,p.y);
   g.closePath();g.lineJoin='round';g.lineCap='round';
@@ -202,6 +213,7 @@ mapCanvas.width=mapCache.width=320;mapCanvas.height=mapCache.height=240;
   g.strokeStyle='#71d9ea';g.lineWidth=5;g.stroke();
   g.fillStyle='#ffdc87';g.beginPath();g.arc(mapPoints[0].x,mapPoints[0].y,7,0,Math.PI*2);g.fill();
 }
+rebuildMap();
 function drawMinimap(){
   const i=Math.floor(pos/SEG)%N,t=(pos%SEG)/SEG;
   const a=mapPoints[i],b=mapPoints[(i+1)%N];
@@ -650,6 +662,7 @@ function end(win){
 }
 
 function start(){
+  generateCircuit();rebuildMap();
   pos=0;speed=0;px=0;cityOffset=0;skyOffset=0;time=START_TIME;lap=0;prev=0;shake=0;steerNow=0;
   crashTimer=0;debris.length=0;
   lateralImpulse=0;crashDirection=1;railCooldown=0;
