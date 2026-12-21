@@ -33,16 +33,32 @@ details{padding:0 12px 10px}
 summary{padding:8px 0;color:var(--mut);font-size:12px;cursor:pointer}
 pre{margin:0;white-space:pre-wrap;font:11.5px/1.45 ui-monospace,monospace;color:#c7d2e6;max-height:240px;overflow:auto}
 #prog{font-variant-numeric:tabular-nums;background:#1a2232;border-radius:999px;padding:4px 10px;font-size:11px;color:var(--mut)}
+.view-title{padding:9px 12px;font-size:12px;font-weight:650;color:var(--mut)}
+@media (min-width:850px){
+  body{max-width:1500px;margin:0 auto;padding:0 16px 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-areas:"header header" "scene preview" "tools tools" "materials materials" "settings settings" "details details";
+    gap:10px;align-items:start;}
+  body > header{grid-area:header;}
+  .card{margin:0;min-width:0;}
+  .scene-view{grid-area:scene;}
+  .render-view{grid-area:preview;}
+  .scene-tools{grid-area:tools;}
+  .materials{grid-area:materials;}
+  .render-settings{grid-area:settings;}
+  .ray-details{grid-area:details;}
+  .view-title{border-bottom:1px solid var(--line);}
+}
+@media (max-width:849px){.view-title{display:none;}}
 </style><link rel="stylesheet" href="../theme.css">
 </head><body>
 <header><div><h1>Raytracing</h1><div class="tag">Lia · vue mobile</div></div><div id="prog"></div></header>
 
-<div class="card"><canvas id="v" width="640" height="420"></canvas>
+<div class="card scene-view"><div class="view-title">Vue 2D · édition</div><canvas id="v" width="640" height="420"></canvas>
   <div class="meta"><span id="mat"></span><span>Maj + molette : z</span></div></div>
 
 
 
-<div class="card bar">
+<div class="card bar scene-tools">
   <button class="btn" id="addS">+ Sphère</button>
   <button class="btn" id="addP">+ Plan</button>
   <button class="btn" id="addL">+ Lumière</button>
@@ -51,15 +67,15 @@ pre{margin:0;white-space:pre-wrap;font:11.5px/1.45 ui-monospace,monospace;color:
   <button class="btn danger" id="del">Supprimer</button>
 </div>
 
-<div class="card bar">
+<div class="card bar materials">
   <input type="color" id="pick" value="#ff5a40" class="btn" style="padding:2px;width:44px;height:32px"><button class="btn" data-mat="verre">Verre</button>
   <button class="btn" data-mat="plastique">Plastique</button>
   <button class="btn" data-mat="metal">Métal</button><button class="btn" data-mat="eau">Eau</button><button class="btn" data-mat="cristal">Cristal</button><button class="btn" data-mat="diamant">Diamant</button><button class="btn" data-mat="plastique_mat">Plastique mat</button><button class="btn" data-mat="plastique_brillant">Plastique brillant</button>
 </div>
 
-<div class="card"><canvas id="r" width="256" height="192"></canvas></div>
+<div class="card render-view"><div class="view-title">Aperçu du rendu</div><canvas id="r" width="256" height="192"></canvas></div>
 
-<div class="card">
+<div class="card render-settings">
   <div class="bar">
     <label class="chip"><input type="checkbox" id="sh" checked>Ombres</label>
     <label class="chip"><input type="checkbox" id="sp" checked>Spéculaire</label>
@@ -70,7 +86,7 @@ pre{margin:0;white-space:pre-wrap;font:11.5px/1.45 ui-monospace,monospace;color:
   <div class="row"><span>Ambiance</span><input type="range" id="amb" min="0" max="0.5" step="0.01" value="0.05"></div>
 </div>
 
-<div class="card">
+<div class="card ray-details">
   <details><summary>Détails du rayon exemple</summary><pre id="info"></pre></details>
 </div>
 
