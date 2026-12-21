@@ -6,7 +6,8 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none
 canvas{display:block;width:100%;height:100%}
 #hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px 0;color:#0f0;font-size:14px;display:flex;justify-content:space-between;pointer-events:none}
 #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#ff0;font-size:18px;background:rgba(0,0,0,.65);padding:20px;line-height:1.5}
-</style></head><body><canvas id="c"></canvas>
+</style><link rel="stylesheet" href="../theme.css">
+</head><body><canvas id="c"></canvas>
 <div id="hud"><span id="a"></span><span id="b"></span><span id="d"></span></div>
 <div id="msg">SPINBALL<br>Arrow keys / WASD, or drag on screen.<br>Collect every diamond. Don’t fall off.<br>Cross the gaps at speed.<br>E / R or the round buttons rotate the camera.<br><br>Tap to start</div>
 <script>

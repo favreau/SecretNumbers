@@ -46,6 +46,12 @@ Après le premier déploiement :
 
 ## Déploiement
 
+Le thème commun se trouve dans `theme.css`. Chaque application peut le charger avec
+`<link rel="stylesheet" href="../theme.css">` dans son élément `head`.
+Le script `scripts/build-pages.py` découvre les dossiers contenant un `index.html`
+et incorpore le thème dans les pages publiées, y compris pour les nouvelles applications.
+Pour modifier les couleurs et les contrôles de toutes les pages, modifiez `theme.css`.
+
 Le workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) publie le site via GitHub Actions.
 
 Dans le dépôt GitHub : **Settings → Pages → Source = GitHub Actions**.

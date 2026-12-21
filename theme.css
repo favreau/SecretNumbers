@@ -1,0 +1,53 @@
+/* Thème commun de Secret Numbers. Les scènes canvas conservent leurs couleurs. */
+:root {
+  color-scheme: dark;
+  --sn-bg: #0c1220;
+  --sn-surface: #151f30;
+  --sn-raised: #1d2b40;
+  --sn-line: #30425a;
+  --sn-text: #e7eef9;
+  --sn-muted: #a4b4ca;
+  --sn-accent: #65d8ed;
+  --sn-focus: #a9a0ff;
+  --sn-radius: 14px;
+  --sn-font: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+body {
+  background-color: var(--sn-bg) !important;
+  color: var(--sn-text) !important;
+  font-family: var(--sn-font) !important;
+}
+body :is(header, h1, h2, h3, button, select, input, textarea) {
+  font-family: var(--sn-font) !important;
+}
+body :is(h1, h2, h3) { color: var(--sn-text); letter-spacing: -.025em; }
+body :is(.card, .panel, .controls, .toolbar, .stats, .box) {
+  border-color: var(--sn-line) !important;
+}
+body :is(.card, .panel, .controls, .box) {
+  background-color: var(--sn-surface) !important;
+  border-radius: var(--sn-radius) !important;
+}
+body :is(button, select, input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]), textarea) {
+  color: var(--sn-text) !important;
+  background-color: var(--sn-raised) !important;
+  border: 1px solid var(--sn-line) !important;
+  border-radius: 9px !important;
+}
+body button { cursor: pointer; }
+body button:hover { border-color: var(--sn-accent) !important; }
+body :is(button[aria-pressed="true"], button.on, button.active) {
+  color: var(--sn-bg) !important;
+  background-color: var(--sn-accent) !important;
+  border-color: var(--sn-accent) !important;
+}
+body :is(button, select, input, textarea):focus-visible {
+  outline: 2px solid var(--sn-focus) !important;
+  outline-offset: 3px;
+}
+body input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(--sn-accent); }
+body :is(a:not(.card)) { color: var(--sn-accent); }
+body :is(.hint, .sub, .note, .subtitle, .intro p) { color: var(--sn-muted); }
+@media (prefers-reduced-motion: reduce) {
+  body :is(button, a, .card) { transition-duration: .01ms !important; }
+}

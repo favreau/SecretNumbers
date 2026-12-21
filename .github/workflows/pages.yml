@@ -22,24 +22,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Assemble site
-        run: |
-          mkdir -p site/secretnumbers site/flappyhamster site/happytaxi site/spinball site/fractalexplorer site/gameoflife site/bouboule site/coursevoiture
-          cp secretnumbers/index.html site/secretnumbers/index.html
-          cp happytaxi/index.html site/happytaxi/index.html
-          cp spinball/index.html site/spinball/index.html
-          cp fractalexplorer/index.html site/fractalexplorer/index.html
-          cp gameoflife/index.html site/gameoflife/index.html
-          cp -R bouboule/. site/bouboule/
-          cp queltrucmanque/index.html site/queltrucmanque/index.html
-          cp flappyhamster/index.html site/flappyhamster/index.html
-          cp flappyhamster/flappy_hamster_music.mp3 site/flappyhamster/flappy_hamster_music.mp3
-          cp flappyhamster/flappy_hamster_intro.mp3 site/flappyhamster/flappy_hamster_intro.mp3
-          cp -R coursevoiture/. site/coursevoiture/
-          mkdir -p site/cordesarelier
-          cp cordesarelier/index.html cordesarelier/manifest.json cordesarelier/icon.svg cordesarelier/sw.js site/cordesarelier/
-          mkdir -p site/fabriquedesgeants
-          cp fabriquedesgeants/index.html fabriquedesgeants/manifest.json fabriquedesgeants/icon.svg fabriquedesgeants/sw.js site/fabriquedesgeants/
-          cp index.html site/index.html
+        run: python3 scripts/build-pages.py
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
