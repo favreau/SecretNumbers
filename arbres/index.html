@@ -12,9 +12,10 @@
 html,body{height:100%;margin:0}
 body{display:flex;flex-direction:column;font:14px system-ui,sans-serif;background:#f4efe3;color:#222;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 #c{flex:1;min-height:0;width:100%;display:block}
-#ui{padding:8px 10px;background:#fffaf0ee;max-height:48vh;overflow:auto;display:grid;gap:6px}
+#ui{padding:8px 10px;background:var(--sn-surface,#151f30);color:var(--sn-text,#e7eef9);max-height:48vh;overflow:auto;display:grid;gap:6px}
 .s{display:grid;grid-template-columns:110px 1fr 40px;align-items:center;gap:6px}
-.s b{font-weight:500;text-align:right;opacity:.7}
+.s b{font-weight:500;text-align:right;color:var(--sn-muted,#a4b4ca)}
+#ui input[type=range]{accent-color:var(--sn-accent,#65d8ed);min-width:0}
 .r{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 button,select{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid #0002;background:#fff;color:#222}
 button:active{transform:scale(.97)}

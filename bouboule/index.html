@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101116">
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bille Physique — Lia Edition</title>
+  <title>Bouboule — Lia Edition</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js" onerror="loadFallbackMatter()"></script>
   <script>
     function showError(msg) {
@@ -148,7 +148,7 @@
   </div>
 
   <div id="overlay">
-    <h1>Bille Physique</h1>
+    <h1>Bouboule</h1>
     <p>Tu es une bille d’énergie, égarée dans les Strates : un monde de tremplins, de bascules et de barres qui tournent.<br>
        Au bout de la route, la Porte finale attend. Récolte les éclats lumineux qui flottent sur ton chemin, puis franchis la Porte pour la rallumer.</p>
     <button id="startBtn">Lancer l’expérience</button>
@@ -202,6 +202,8 @@
     const bctx = bg.getContext('2d');
     const ctx = fg.getContext('2d');
     let DPR = 1, VW = 0, VH = 0;
+    let lastBgTime = -Infinity, lastBgCamera = 0;
+    let worldDirty = true, wasPlaying = false;
     let stars = [];
 
     function hash(i) {
@@ -221,7 +223,7 @@
     }
 
     function sizeCanvases() {
-      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      DPR = Math.min(window.devicePixelRatio || 1, 1.5);
       VW = window.innerWidth;
       VH = window.innerHeight;
       for (const c of [bg, fg]) {
@@ -231,6 +233,8 @@
       bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       buildStars();
+      lastBgTime = -Infinity;
+      worldDirty = true;
     }
     sizeCanvases();
 
@@ -357,6 +361,7 @@
       brake:    { top: '#60a5fa', bottom: '#1d4ed8', edge: '#bfdbfe' },
       deck:     { top: '#818cf8', bottom: '#3730a3', edge: '#c7d2fe' }
     };
+    const bodyGradients = new WeakMap();
 
     function tracePath(v) {
       ctx.beginPath();
@@ -391,14 +396,19 @@
 
       // corps dégradé
       tracePath(v);
-      const g = ctx.createLinearGradient(0, b.bounds.min.y, 0, b.bounds.max.y);
-      g.addColorStop(0, pal.top);
-      g.addColorStop(1, pal.bottom);
+      let cached = bodyGradients.get(b);
+      if (!cached || cached.y0 !== b.bounds.min.y || cached.y1 !== b.bounds.max.y) {
+        const gradient = ctx.createLinearGradient(0, b.bounds.min.y, 0, b.bounds.max.y);
+        gradient.addColorStop(0, pal.top);
+        gradient.addColorStop(1, pal.bottom);
+        cached = { y0: b.bounds.min.y, y1: b.bounds.max.y, gradient };
+        bodyGradients.set(b, cached);
+      }
       if (b.label === 'pad' || b.label === 'obstacle') {
         ctx.shadowColor = b.label === 'pad' ? 'rgba(245,158,11,0.9)' : 'rgba(244,63,94,0.8)';
         ctx.shadowBlur = 14;
       }
-      ctx.fillStyle = g;
+      ctx.fillStyle = cached.gradient;
       ctx.fill();
       ctx.shadowBlur = 0;
 
@@ -408,10 +418,15 @@
       ctx.stroke();
 
       // reflet sur le dessus
-      const tops = [...v].sort((p, q) => p.y - q.y).slice(0, 2);
+      let top1 = v[0], top2 = v[1];
+      if (top2.y < top1.y) [top1, top2] = [top2, top1];
+      for (let i = 2; i < v.length; i++) {
+        if (v[i].y < top1.y) { top2 = top1; top1 = v[i]; }
+        else if (v[i].y < top2.y) top2 = v[i];
+      }
       ctx.beginPath();
-      ctx.moveTo(tops[0].x, tops[0].y);
-      ctx.lineTo(tops[1].x, tops[1].y);
+      ctx.moveTo(top1.x, top1.y);
+      ctx.lineTo(top2.x, top2.y);
       ctx.strokeStyle = 'rgba(255,255,255,0.45)';
       ctx.lineWidth = 2;
       ctx.stroke();
@@ -431,6 +446,24 @@
       }
     }
 
+    // Les halos sont dessinés une seule fois dans des images réutilisables.
+    function makeGlowSprite(size, radius, colors, glow, blur) {
+      const sprite = document.createElement('canvas'), scale = 2;
+      sprite.width = sprite.height = size * scale;
+      const pen = sprite.getContext('2d');
+      pen.scale(scale, scale);
+      const c = size / 2;
+      const gradient = pen.createRadialGradient(c - radius * .3, c - radius * .35, 1, c, c, radius);
+      colors.forEach(([stop, color]) => gradient.addColorStop(stop, color));
+      pen.shadowColor = glow;
+      pen.shadowBlur = blur * scale;
+      pen.fillStyle = gradient;
+      pen.beginPath(); pen.arc(c, c, radius, 0, Math.PI * 2); pen.fill();
+      return sprite;
+    }
+    const ballSprite = makeGlowSprite(80, BALL_RADIUS, [[0,'#e0f7ff'],[.35,'#38bdf8'],[1,'#1e3a8a']], 'rgba(56,189,248,.8)', 20);
+    const orbSprite = makeGlowSprite(56, 9, [[0,'#fff'],[.4,'#fde047'],[1,'rgba(250,204,21,0)']], 'rgba(253,224,71,.9)', 16);
+
     function drawBall() {
       const { x, y } = ball.position;
       const R = BALL_RADIUS;
@@ -445,17 +478,7 @@
       }
 
       ctx.save();
-      ctx.shadowColor = 'rgba(56,189,248,0.8)';
-      ctx.shadowBlur = 20;
-      const g = ctx.createRadialGradient(x - 5, y - 6, 2, x, y, R);
-      g.addColorStop(0, '#e0f7ff');
-      g.addColorStop(0.35, '#38bdf8');
-      g.addColorStop(1, '#1e3a8a');
-      ctx.beginPath();
-      ctx.arc(x, y, R, 0, Math.PI * 2);
-      ctx.fillStyle = g;
-      ctx.fill();
-      ctx.shadowBlur = 0;
+      ctx.drawImage(ballSprite, x - 40, y - 40, 80, 80);
 
       // marques de roulement
       ctx.strokeStyle = 'rgba(15,23,42,0.35)';
@@ -515,13 +538,15 @@
     }
 
     function updateParticles() {
+      let n = 0;
       for (const p of particles) {
         p.x += p.vx;
         p.y += p.vy;
         p.vy += 0.08;
         p.life--;
+        if (p.life > 0) particles[n++] = p;
       }
-      particles = particles.filter(p => p.life > 0);
+      particles.length = n;
     }
 
     function drawParticles() {
@@ -592,20 +617,10 @@
 
     function drawOrbs() {
       for (const o of orbs) {
-        if (o.taken) continue;
+        if (o.taken || o.x < cameraX - 30 || o.x > cameraX + VW + 30) continue;
         const pulse = 0.85 + 0.15 * Math.sin(frame * 0.12 + o.x * 0.01);
-        ctx.save();
-        ctx.shadowColor = 'rgba(253,224,71,0.9)';
-        ctx.shadowBlur = 16;
-        const g = ctx.createRadialGradient(o.x - 2, o.y - 2, 1, o.x, o.y, 9 * pulse);
-        g.addColorStop(0, '#ffffff');
-        g.addColorStop(0.4, '#fde047');
-        g.addColorStop(1, 'rgba(250,204,21,0)');
-        ctx.beginPath();
-        ctx.arc(o.x, o.y, 9 * pulse, 0, Math.PI * 2);
-        ctx.fillStyle = g;
-        ctx.fill();
-        ctx.restore();
+        const size = 56 * pulse;
+        ctx.drawImage(orbSprite, o.x - size / 2, o.y - size / 2, size, size);
       }
     }
 
@@ -613,13 +628,15 @@
       ctx.clearRect(0, 0, VW, VH);
       ctx.save();
       ctx.translate(-cameraX, 0);
-      for (const g of groups) if (g.rail) drawRail(g.rail);
+      const left = cameraX - 60, right = cameraX + VW + 60;
+      for (const g of groups) if (g.rail && g.rightX >= left && g.rail[0].x <= right) drawRail(g.rail);
       for (const g of groups) for (const b of g.bodies) {
+        if (b.bounds.max.x < left || b.bounds.min.x > right) continue;
         drawBody(b);
         if (b.label === 'boost' || b.label === 'brake') drawArrows(b);
       }
       if (ball) drawBall();
-      drawGate();
+      if (FINISH_X >= left - 80 && FINISH_X <= right + 80) drawGate();
       drawOrbs();
       drawParticles();
       ctx.restore();
@@ -1135,9 +1152,20 @@
         trail.push({ x: ball.position.x, y: ball.position.y });
         if (trail.length > 12) trail.shift();
       }
-      drawBackground(cameraX, t);
-      updateParticles();
-      drawWorld();
+      // Le décor lointain varie lentement et peut être réutilisé entre deux images.
+      if (t - lastBgTime > (isPlaying ? 65 : 250) || Math.abs(cameraX - lastBgCamera) > 12) {
+        drawBackground(cameraX, t);
+        lastBgTime = t;
+        lastBgCamera = cameraX;
+      }
+      runner.enabled = isPlaying;
+      const hadParticles = particles.length > 0;
+      if (hadParticles) updateParticles();
+      if (isPlaying || wasPlaying || hadParticles || worldDirty) {
+        drawWorld();
+        worldDirty = false;
+      }
+      wasPlaying = isPlaying;
       requestAnimationFrame(frameLoop);
     }
     requestAnimationFrame(frameLoop);
