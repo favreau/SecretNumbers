@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Devine le pays</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0b1020">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<style>
+:root{--bg:#0b1020;--card:rgba(255,255,255,.06);--line:rgba(255,255,255,.14);--txt:#e8ecf7;--mut:#8f9bb8;--acc:#7dd3fc;--ok:#2e8b57;--ko:#c0392b}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:radial-gradient(900px 500px at 80% -10%,#33528f,transparent 70%),radial-gradient(700px 600px at 10% 110%,#22386e,transparent 70%),linear-gradient(#0d1430,#070a18);color:var(--txt);font-family:system-ui,-apple-system,sans-serif;overflow:hidden}
+#app{height:100%;max-width:720px;margin:0 auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+header{display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+#stage{position:relative;flex:1 1 auto;min-height:220px;border-radius:14px;border:1px solid var(--line);overflow:hidden}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#status{position:absolute;left:8px;top:6px;font-size:11px;color:var(--mut);max-width:80%;pointer-events:none}
+#msg{text-align:center;min-height:1.5em;font-weight:600;margin:2px 0}
+#choices{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-bottom:10px}
+.choice{padding:14px 8px;border:none;border-radius:12px;background:var(--card);color:var(--txt);font-size:16px;cursor:pointer;border:1px solid var(--line)}
+.choice.ok{background:var(--ok);color:#fff;border-color:var(--ok)}
+.choice.ko{background:var(--ko);color:#fff;border-color:var(--ko)}
+.app-title{margin:4px 0 0;font-size:20px;text-align:center;letter-spacing:.5px;font-weight:700}
+.ctl{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mut);padding-bottom:8px}
+.ctl input{flex:1}
+.ctl b{color:var(--txt);min-width:36px;text-align:right}
+#overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:20px}
+#overlay .box{background:#171c33;padding:24px;border-radius:16px;text-align:center;max-width:340px;line-height:1.4;border:1px solid var(--line)}
+#overlay button{margin-top:14px;padding:12px 22px;border:none;border-radius:10px;background:#3b5bdb;color:#fff;font-size:16px;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1 class="app-title">Devine le pays</h1>
+  <header><span id="score">Score : 0</span><span id="timer">05:00</span></header>
+  <div id="stage">
+    <canvas id="gl"></canvas>
+    <span id="status">Chargement…</span>
+  </div>
+  <p id="msg"></p>
+  <div id="choices"></div>
+  <div class="ctl"><span>Exagération du relief</span><input id="exag" type="range" min="1" max="80" step="1" value="8"><b id="exv">×8</b></div>
+</div>
+<div id="overlay"><div class="box" id="box"></div></div>
+
+<script>
+(() => {
+  const GEO_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json';
+  const TILE = z => `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${z}/`;
+  const SAT = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+  const STOPS = [[0,'#2e6b34'],[150,'#4f8f3a'],[400,'#8fb84c'],[800,'#d9c85c'],[1500,'#c09a52'],[2500,'#8c6a4c'],[3500,'#a8a29c'],[4500,'#e4e2de'],[6000,'#ffffff']];
+  let EXAG = 8;
+
+  // Pays du monde : code numérique ISO | nom français (territoires d'outre-mer exclus)
+  const PAYS = `
+4|Afghanistan
+710|Afrique du Sud
+8|Albanie
+12|Algérie
+276|Allemagne
+20|Andorre
+24|Angola
+28|Antigua-et-Barbuda
+682|Arabie saoudite
+32|Argentine
+51|Arménie
+36|Australie
+40|Autriche
+31|Azerbaïdjan
+44|Bahamas
+48|Bahreïn
+50|Bangladesh
+52|Barbade
+56|Belgique
+84|Belize
+204|Bénin
+64|Bhoutan
+112|Biélorussie
+104|Birmanie
+68|Bolivie
+70|Bosnie-Herzégovine
+72|Botswana
+76|Brésil
+96|Brunei
+100|Bulgarie
+854|Burkina Faso
+108|Burundi
+116|Cambodge
+120|Cameroun
+124|Canada
+132|Cap-Vert
+140|République centrafricaine
+152|Chili
+156|Chine
+196|Chypre
+170|Colombie
+174|Comores
+178|Congo
+180|République démocratique du Congo
+408|Corée du Nord
+410|Corée du Sud
+188|Costa Rica
+384|Côte d'Ivoire
+191|Croatie
+192|Cuba
+208|Danemark
+262|Djibouti
+212|Dominique
+818|Égypte
+784|Émirats arabes unis
+218|Équateur
+232|Érythrée
+724|Espagne
+233|Estonie
+748|Eswatini
+840|États-Unis
+231|Éthiopie
+242|Fidji
+246|Finlande
+250|France
+266|Gabon
+270|Gambie
+268|Géorgie
+288|Ghana
+300|Grèce
+308|Grenade
+320|Guatemala
+324|Guinée
+226|Guinée équatoriale
+624|Guinée-Bissau
+328|Guyana
+332|Haïti
+340|Honduras
+348|Hongrie
+356|Inde
+360|Indonésie
+368|Irak
+364|Iran
+372|Irlande
+352|Islande
+376|Israël
+380|Italie
+388|Jamaïque
+392|Japon
+400|Jordanie
+398|Kazakhstan
+404|Kenya
+417|Kirghizistan
+296|Kiribati
+414|Koweït
+418|Laos
+426|Lesotho
+428|Lettonie
+422|Liban
+430|Liberia
+434|Libye
+438|Liechtenstein
+440|Lituanie
+442|Luxembourg
+807|Macédoine du Nord
+450|Madagascar
+458|Malaisie
+454|Malawi
+462|Maldives
+466|Mali
+470|Malte
+504|Maroc
+584|Îles Marshall
+480|Maurice
+478|Mauritanie
+484|Mexique
+583|Micronésie
+498|Moldavie
+492|Monaco
+496|Mongolie
+499|Monténégro
+508|Mozambique
+516|Namibie
+520|Nauru
+524|Népal
+558|Nicaragua
+562|Niger
+566|Nigeria
+578|Norvège
+554|Nouvelle-Zélande
+512|Oman
+800|Ouganda
+860|Ouzbékistan
+586|Pakistan
+585|Palaos
+591|Panama
+598|Papouasie-Nouvelle-Guinée
+600|Paraguay
+528|Pays-Bas
+604|Pérou
+608|Philippines
+616|Pologne
+620|Portugal
+634|Qatar
+642|Roumanie
+826|Royaume-Uni
+643|Russie
+646|Rwanda
+659|Saint-Christophe-et-Niévès
+674|Saint-Marin
+670|Saint-Vincent-et-les-Grenadines
+662|Sainte-Lucie
+90|Îles Salomon
+882|Samoa
+678|Sao Tomé-et-Principe
+686|Sénégal
+688|Serbie
+690|Seychelles
+694|Sierra Leone
+702|Singapour
+703|Slovaquie
+705|Slovénie
+706|Somalie
+729|Soudan
+728|Soudan du Sud
+144|Sri Lanka
+752|Suède
+756|Suisse
+740|Suriname
+760|Syrie
+762|Tadjikistan
+834|Tanzanie
+148|Tchad
+203|Tchéquie
+764|Thaïlande
+626|Timor oriental
+768|Togo
+776|Tonga
+780|Trinité-et-Tobago
+788|Tunisie
+795|Turkménistan
+792|Turquie
+798|Tuvalu
+804|Ukraine
+858|Uruguay
+548|Vanuatu
+862|Venezuela
+704|Viêt Nam
+887|Yémen
+894|Zambie
+716|Zimbabwe
+336|Vatican
+275|Palestine
+`;
+  // Les pays absents du jeu de contours sont retirés au démarrage
+  let LISTE = PAYS.trim().split('\n').map(l => {
+    const [num, nom] = l.trim().split('|');
+    return { num: Number(num), nom };
+  });
+
+  const $ = s => document.querySelector(s);
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const lon2x = (lon, z) => (lon + 180) / 360 * 2 ** z * 256;
+  const lat2y = (lat, z) => (1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z * 256;
+  const hud = t => { $('#status').textContent = t; };
+  const S = { geoById: {}, tok: 0, geo: null, base: null, s: 1, playing: false };
+
+  /* ---------- Géométrie : contours (même méthode que l'atlas) ---------- */
+  function bbox(rings) {
+    const a = [1e9, 1e9, -1e9, -1e9];
+    for (const r of rings) for (const [x, y] of r) {
+      a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], y);
+      a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], y);
+    }
+    return a;
+  }
+  function inside(x, y, rings) {
+    let c = false;
+    for (const r of rings) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [xi, yi] = r[i], [xj, yj] = r[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  }
+  // Garde les anneaux proches du plus grand : écarte les territoires lointains (Guyane, Svalbard...)
+  function getRings(c) {
+    const f = S.geoById[c.num];
+    if (!f) return null;
+    const all = f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates.flat();
+    const ctr = r => { const b = bbox([r]); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, (b[2] - b[0]) * (b[3] - b[1])]; };
+    // Territoire continental uniquement : on écarte les îles et les anneaux qui franchissent l'antiméridien
+    const cand = all.filter(r => { const b = bbox([r]); return b[2] - b[0] < 180; });
+    const pool = cand.length ? cand : all;
+    const big = pool.reduce((m, r) => ctr(r)[2] > ctr(m)[2] ? r : m, pool[0]);
+    const [bx, by, ba] = ctr(big);
+    // Garde le continent et les grandes îles proches (ex. les deux îles de la Nouvelle-Zélande),
+    // en écartant les petites îles et les morceaux lointains issus de l'antiméridien
+    return pool.filter(r => { const [x, y, a] = ctr(r); return a >= ba * 0.01 && Math.hypot(x - bx, y - by) < 25; });
+  }
+
+  /* ---------- Tuiles : altitude (Terrarium) et imagerie satellite ---------- */
+  function loadImg(url) {
+    return new Promise(res => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => res(img);
+      img.onerror = () => res(null);
+      img.src = url;
+    });
+  }
+  function tileRange(rings, z) {
+    const [minX, minY, maxX, maxY] = bbox(rings);
+    return {
+      x0: Math.floor(lon2x(minX, z) / 256), x1: Math.floor(lon2x(maxX, z) / 256),
+      y0: Math.floor(lat2y(maxY, z) / 256), y1: Math.floor(lat2y(minY, z) / 256)
+    };
+  }
+  const count = r => (r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1);
+  function pickZ(rings, zStart, maxTiles) {
+    let z = zStart;
+    while (count(tileRange(rings, z)) > maxTiles && z > 3) z--;
+    return z;
+  }
+  async function loadElev(r, z) {
+    const tiles = new Map(), jobs = [];
+    for (let x = r.x0; x <= r.x1; x++) for (let y = r.y0; y <= r.y1; y++) {
+      jobs.push(loadImg(`${TILE(z)}${x}/${y}.png`).then(img => {
+        if (!img) return false;
+        try {
+          const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+          const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+          tiles.set(x + '/' + y, g.getImageData(0, 0, 256, 256).data);
+          return true;
+        } catch { return false; }
+      }));
+    }
+    const ok = await Promise.all(jobs);
+    console.info(`Tuiles d'altitude : ${ok.filter(Boolean).length}/${ok.length}`);
+    return tiles.size ? tiles : null;
+  }
+  async function loadSat(r, z) {
+    const cv = document.createElement('canvas');
+    cv.width = (r.x1 - r.x0 + 1) * 256; cv.height = (r.y1 - r.y0 + 1) * 256;
+    const g = cv.getContext('2d');
+    const jobs = [];
+    for (let x = r.x0; x <= r.x1; x++) for (let y = r.y0; y <= r.y1; y++) {
+      jobs.push(loadImg(SAT(z, x, y)).then(img => { if (img) g.drawImage(img, (x - r.x0) * 256, (y - r.y0) * 256); return !!img; }));
+    }
+    const ok = await Promise.all(jobs);
+    return ok.some(Boolean) ? cv : null;
+  }
+  function elevAt(lon, lat, z, tiles) {
+    const px = lon2x(lon, z), py = lat2y(lat, z);
+    const tx = Math.floor(px / 256), ty = Math.floor(py / 256);
+    const d = tiles.get(tx + '/' + ty);
+    if (!d) return 0;
+    const i = (Math.floor(py - ty * 256) * 256 + Math.floor(px - tx * 256)) * 4;
+    return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768;
+  }
+  const ramp = e => {
+    if (e <= STOPS[0][0]) return new THREE.Color(STOPS[0][1]);
+    for (let i = 1; i < STOPS.length; i++) if (e <= STOPS[i][0]) {
+      const [a, ca] = STOPS[i - 1], [b, cb] = STOPS[i];
+      return new THREE.Color(ca).lerp(new THREE.Color(cb), (e - a) / (b - a));
+    }
+    return new THREE.Color(STOPS[STOPS.length - 1][1]);
+  };
+
+  /* ---------- Scène : carte horizontale qui tourne sur l'axe Y, caméra à 45° ---------- */
+  const canvas = $('#gl');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.toneMapping = THREE.CineonToneMapping;
+  renderer.toneMappingExposure = 1.2;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
+
+  const spin = new THREE.Group(); scene.add(spin);
+  // Sol : disque qui reçoit l'ombre réelle de la carte (fixe, centré)
+  (function addGround() {
+    const disk = new THREE.Mesh(new THREE.CircleGeometry(9, 72),
+      new THREE.MeshBasicMaterial({ color: 0x0d1428 }));
+    disk.rotation.x = -Math.PI / 2; disk.position.y = -0.4;
+    scene.add(disk);
+    // Ombre seule, superposée au disque uni : le sol garde une couleur uniforme
+    const shadowPlane = new THREE.Mesh(new THREE.CircleGeometry(9, 72),
+      new THREE.ShadowMaterial({ opacity: 0.55 }));
+    shadowPlane.rotation.x = -Math.PI / 2; shadowPlane.position.y = -0.39;
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
+  })();
+  scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+  sun.position.set(6, 12, 8);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 60 });
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
+  scene.add(sun);
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    renderer.setSize(r.width, r.height, false);
+    camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize); resize();
+  // Caméra orbitale : azimut, angle depuis la verticale (π/4 = 45°), distance
+  const cam = { az: 0, pol: Math.PI / 18, dist: 31.1, drag: false, lx: 0, ly: 0, lastInter: 0 };
+  function updateCam() {
+    const { az, pol, dist } = cam;
+    camera.position.set(dist * Math.sin(pol) * Math.sin(az), dist * Math.cos(pol), dist * Math.sin(pol) * Math.cos(az));
+    camera.lookAt(0, 0, 0);
+  }
+  updateCam();
+  canvas.addEventListener('pointerdown', e => {
+    cam.drag = true; cam.lx = e.clientX; cam.ly = e.clientY; cam.lastInter = performance.now();
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!cam.drag) return;
+    cam.az -= (e.clientX - cam.lx) * 0.008;
+    cam.pol = clamp(cam.pol - (e.clientY - cam.ly) * 0.006, 0.15, 1.45);
+    cam.lx = e.clientX; cam.ly = e.clientY; cam.lastInter = performance.now();
+    updateCam();
+  });
+  const endDrag = () => { cam.drag = false; cam.lastInter = performance.now(); };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    cam.dist = clamp(cam.dist + e.deltaY * 0.02, 12, 60);
+    cam.lastInter = performance.now(); updateCam();
+  }, { passive: false });
+  let last = performance.now();
+  function loop(t) {
+    const dt = (t - last) / 1000; last = t;
+    if (S.grow !== undefined && S.grow < 1) {
+      const t = Math.min(1, (performance.now() - S.growStart) / 1000);
+      S.grow = t * t * (3 - 2 * t);
+      applyHeights();
+    }
+    if (S.pivot) {
+      const p = S.pivot;
+      if (!p.done) {
+        const t = Math.min(1, (performance.now() - p.t0) / p.dur);
+        spin.rotation.y = p.from + (p.to - p.from) * (1 - Math.pow(1 - t, 3));
+        if (t >= 1) { spin.rotation.y = 0; p.done = true; p.holdAt = performance.now(); }
+      } else if (performance.now() - p.holdAt >= 1000) {
+        // Une seconde de pause sur la carte, orientée nord, avant la fiche
+        S.pivot = null; showInfo(p.c);
+      }
+    } else if (performance.now() - cam.lastInter > 3000 && !cam.drag) {
+      // Rotation automatique sur l'axe Y : suspendue pendant les gestes, reprend après 3 s d'inactivité
+      spin.rotation.y += dt * 0.25;
+    }
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  function clearGroup() {
+    while (spin.children.length) {
+      const o = spin.children.pop();
+      o.geometry?.dispose();
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
+    }
+  }
+
+  function applyHeights() {
+    if (!S.geo) return;
+    const p = S.geo.attributes.position.array, b = S.base, k = EXAG * S.s / 111000 * (S.grow ?? 1);
+    for (let i = 0; i < b.length; i++) p[i * 3 + 1] = b[i] * k;
+    S.geo.attributes.position.needsUpdate = true;
+    S.geo.computeVertexNormals();
+  }
+
+  async function build(c) {
+    const my = ++S.tok;
+    clearGroup();
+    spin.rotation.y = 0; // orientation nord au départ
+    const rings = getRings(c);
+    if (!rings || !rings.length) { hud('Contour indisponible pour ce pays.'); return false; }
+    const [minX, minY, maxX, maxY] = bbox(rings);
+    const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cosM = Math.cos(cy * Math.PI / 180);
+    const span = Math.max((maxX - minX) * cosM, maxY - minY);
+    const s = 10 / span; S.s = s;
+
+    const zE = pickZ(rings, 10, 120), rE = tileRange(rings, zE);
+    const zI = pickZ(rings, 12, 80), rI = tileRange(rings, zI);
+    hud('Chargement du relief et de l\'imagerie…');
+    const [tiles, sat] = await Promise.all([loadElev(rE, zE), loadSat(rI, zI)]);
+    if (my !== S.tok) return false;
+
+    const N = 220;
+    const nx = Math.max(2, Math.round(N * (maxX - minX) / Math.max(maxX - minX, maxY - minY)));
+    const ny = Math.max(2, Math.round(N * (maxY - minY) / Math.max(maxX - minX, maxY - minY)));
+    const W = nx + 1, H = ny + 1, total = W * H;
+    const pos = new Float32Array(total * 3), colA = new Float32Array(total * 3), uvA = new Float32Array(total * 2);
+    const base = new Float32Array(total);
+
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+      const k = j * W + i;
+      const lon = minX + (maxX - minX) * i / nx, lat = maxY - (maxY - minY) * j / ny;
+      const e = tiles ? elevAt(lon, lat, zE, tiles) : 0;
+      base[k] = Math.max(0, e);
+      pos[k * 3] = (lon - cx) * cosM * s;
+      pos[k * 3 + 2] = -(lat - cy) * s;
+      const col = ramp(base[k]);
+      colA[k * 3] = col.r; colA[k * 3 + 1] = col.g; colA[k * 3 + 2] = col.b;
+      if (sat) {
+        uvA[k * 2] = (lon2x(lon, zI) - rI.x0 * 256) / sat.width;
+        uvA[k * 2 + 1] = 1 - (lat2y(lat, zI) - rI.y0 * 256) / sat.height;
+      }
+    }
+
+    const idx = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const cl = minX + (maxX - minX) * (i + 0.5) / nx, ct = maxY - (maxY - minY) * (j + 0.5) / ny;
+      if (!inside(cl, ct, rings)) continue;
+      const a = j * W + i, b = a + 1, c2 = a + W, d = c2 + 1;
+      idx.push(a, c2, b, b, c2, d);
+    }
+    if (my !== S.tok) return false;
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colA, 3));
+    if (sat) geo.setAttribute('uv', new THREE.BufferAttribute(uvA, 2));
+    geo.setIndex(idx);
+    S.geo = geo; S.base = base;
+    S.grow = sat || tiles ? 0 : 1; S.growStart = performance.now();
+    applyHeights();
+
+    const mat = sat
+      ? new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(sat), roughness: 0.9, side: THREE.DoubleSide })
+      : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+    const terrain = new THREE.Mesh(geo, mat);
+    terrain.castShadow = true;
+    terrain.receiveShadow = true;
+    spin.add(terrain);
+
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x7dd3fc });
+    for (const ring of rings) {
+      const pts = ring.map(([x, y]) => new THREE.Vector3((x - cx) * cosM * s, 0.03, -(y - cy) * s));
+      spin.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+    }
+    // Frontières des pays voisins : nettes près du pays, elles s'estompent vers l'extérieur.
+    // Le noir disparaît sur le fond sombre en mode additif.
+    const nbPos = [], nbCol = [];
+    const R0 = 5, R1 = 11.5;
+    for (const f of Object.values(S.geoById)) {
+      if (Number(f.id) === c.num) continue;
+      const polys = f.geometry.type === 'Polygon' ? f.geometry.coordinates : f.geometry.coordinates.flat();
+      for (const r of polys) for (let i = 1; i < r.length; i++) {
+        const [x0, y0] = r[i - 1], [x1, y1] = r[i];
+        if (Math.abs(x1 - x0) > 180) continue; // anneaux qui franchissent l'antiméridien
+        const ax = (x0 - cx) * cosM * s, az = -(y0 - cy) * s;
+        const bx = (x1 - cx) * cosM * s, bz = -(y1 - cy) * s;
+        const da = Math.hypot(ax, az), db = Math.hypot(bx, bz);
+        if (Math.min(da, db) > R1) continue;
+        const fa = clamp(1 - (da - R0) / (R1 - R0), 0, 1);
+        const fb = clamp(1 - (db - R0) / (R1 - R0), 0, 1);
+        nbPos.push(ax, 0.02, az, bx, 0.02, bz);
+        nbCol.push(0.6 * fa, 0.7 * fa, 0.85 * fa, 0.6 * fb, 0.7 * fb, 0.85 * fb);
+      }
+    }
+    if (nbPos.length) {
+      const nbGeo = new THREE.BufferGeometry();
+      nbGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nbPos), 3));
+      nbGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(nbCol), 3));
+      spin.add(new THREE.LineSegments(nbGeo, new THREE.LineBasicMaterial({
+        vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+      })));
+    }
+    hud(`${tiles ? 'Relief réel' : 'Relief indisponible'} · ${sat ? 'imagerie © Esri' : 'imagerie indisponible'} · contours Natural Earth`);
+    return true;
+  }
+
+  /* ---------- Jeu : 5 minutes, 4 propositions ---------- */
+
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const fmt = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  const scoreEl = $('#score'), timerEl = $('#timer'), msgEl = $('#msg'), choicesEl = $('#choices'), overlay = $('#overlay'), box = $('#box');
+  let score = 0, left = 300, timerId = null, current = null, locked = false, paused = false;
+
+  async function newRound() {
+    locked = false; paused = true; msgEl.textContent = 'Chargement…';
+    choicesEl.innerHTML = '';
+    current = pick(LISTE);
+    const opts = shuffle([current, ...shuffle(LISTE.filter(x => x !== current)).slice(0, 3)]);
+    const ok = await build(current);
+    paused = false;
+    if (!S.playing) return;
+    if (!ok) { newRound(); return; }
+    msgEl.textContent = 'Quel est ce pays ?';
+    opts.forEach(o => {
+      const b = document.createElement('button');
+      b.className = 'choice'; b.textContent = o.nom;
+      b.onclick = () => answer(b, o);
+      choicesEl.appendChild(b);
+    });
+  }
+
+  function answer(btn, opt) {
+    if (locked || !S.playing) return;
+    locked = true;
+    if (opt === current) { score++; btn.classList.add('ok'); msgEl.textContent = 'Bonne réponse.'; }
+    else {
+      btn.classList.add('ko');
+      [...choicesEl.children].forEach(b => { if (b.textContent === current.nom) b.classList.add('ok'); });
+      msgEl.textContent = `Raté, c'était ${current.nom}.`;
+    }
+    scoreEl.textContent = 'Score : ' + score;
+    if (opt === current) startPivot(current);
+    else setTimeout(() => { if (S.playing) newRound(); }, 1200);
+  }
+
+  function tick() {
+    if (paused) return;
+    left--; timerEl.textContent = fmt(left);
+    if (left <= 0) endGame();
+  }
+
+  // Fiche pays (même source de secours que l'atlas : mledoze/countries, chargée une seule fois)
+  const DATASET_URL = 'https://cdn.jsdelivr.net/gh/mledoze/countries@master/countries.json';
+  let dataset = null;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const nf = n => (n == null || isNaN(n)) ? '—' : Number(n).toLocaleString('fr-FR');
+  // Délai maximal pour les requêtes de fiche : évite un chargement sans fin
+  const fetchT = (url, ms = 5000) => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ms);
+    return fetch(url, { signal: ctl.signal }).finally(() => clearTimeout(timer));
+  };
+  async function countryInfoBase(num) {
+    const code = String(num).padStart(3, '0');
+    try {
+      const r = await fetchT(`https://restcountries.com/v3.1/alpha/${code}?fields=cca2,cca3,capital,region,subregion,area,population,languages,currencies,timezones,translations`);
+      if (!r.ok) throw new Error('REST Countries HTTP ' + r.status);
+      const j = await r.json();
+      const d = Array.isArray(j) ? j[0] : j;
+      if (d && d.population) return d;
+      throw new Error('population absente');
+    } catch (e) { console.warn('REST Countries indisponible, secours :', e); }
+    if (!dataset) dataset = fetchT(DATASET_URL, 10000)
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .catch(err => { dataset = null; throw err; });
+    const all = await dataset;
+    return all.find(x => String(x.ccn3) === String(num).padStart(3, '0')) || null;
+  }
+  async function countryInfo(num) {
+    const d = await countryInfoBase(num);
+    if (d && !d.population && d.cca3) {
+      try {
+        const r = await fetchT(`https://api.worldbank.org/v2/country/${d.cca3}/indicator/SP.POP.TOTL?format=json&mrnev=1`);
+        if (!r.ok) throw new Error('Banque mondiale HTTP ' + r.status);
+        const j = await r.json();
+        const v = j?.[1]?.[0]?.value;
+        if (v) d.population = v;
+      } catch (e) { console.warn('Population indisponible, Banque mondiale :', e); }
+    }
+    return d;
+  }
+
+  async function showInfo(c) {
+    paused = true;
+    box.innerHTML = `<h2>${esc(c.nom)}</h2><p>Chargement des informations…</p>`;
+    overlay.style.display = 'flex';
+    let d = null;
+    try { d = await countryInfo(c.num); } catch { d = null; }
+    const values = o => (o ? Object.values(o) : []);
+    const curs = values(d?.currencies).map(x => x.name).join(', ') || '—';
+    const langs = values(d?.languages).join(', ') || '—';
+    const cap = (d?.capital || []).join(', ') || '—';
+    const flag = d?.cca2 ? `<img src="https://flagcdn.com/w320/${d.cca2.toLowerCase()}.png" alt="Drapeau" style="width:160px;border-radius:6px;border:1px solid var(--line)">` : '';
+    box.innerHTML = `${flag}
+      <h2>${esc(d?.translations?.fra?.common || c.nom)}</h2>
+      <p style="font-size:13px;color:var(--mut)">${esc(d?.subregion || d?.region || '')}</p>
+      <div style="text-align:left;font-size:14px;line-height:1.7">
+        <div>Capitale : ${esc(cap)}</div>
+        <div>Population : ${nf(d?.population)} hab.</div>
+        <div>Superficie : ${nf(d?.area)} km²</div>
+        <div>Langues : ${esc(langs)}</div>
+        <div>Monnaie : ${esc(curs)}</div>
+      </div>
+      ${d ? '' : '<p style="font-size:12px;color:var(--mut)">Données détaillées indisponibles.</p>'}
+      <button id="next">Continuer</button>`;
+    $('#next').onclick = () => { overlay.style.display = 'none'; paused = false; newRound(); };
+  }
+
+  // Pivot final : au moins un tour complet, freiné, qui s'arrête sur un multiple de 2π (vue nord)
+  function startPivot(c) {
+    const from = spin.rotation.y;
+    const to = (Math.floor(from / (2 * Math.PI)) + 2) * 2 * Math.PI;
+    paused = true;
+    S.pivot = { from, to, t0: performance.now(), dur: 1400, c };
+  }
+
+  function startGame() {
+    score = 0; left = 300; S.playing = true;
+    scoreEl.textContent = 'Score : 0'; timerEl.textContent = fmt(left);
+    overlay.style.display = 'none';
+    clearInterval(timerId); timerId = setInterval(tick, 1000);
+    newRound();
+  }
+
+  function endGame() {
+    S.playing = false; clearInterval(timerId);
+    choicesEl.innerHTML = ''; msgEl.textContent = '';
+    box.innerHTML = `<h2>Temps écoulé !</h2><p>Tu as trouvé <strong>${score}</strong> pays.</p><button id="again">Rejouer</button>`;
+    overlay.style.display = 'flex';
+    $('#again').onclick = startGame;
+  }
+
+  /* ---------- Démarrage ---------- */
+  async function init() {
+    box.innerHTML = `<h2>Devine le pays</h2><p>Tu as 5 minutes pour identifier le plus de pays possible.</p><button id="go">Commencer</button>`;
+    overlay.style.display = 'flex';
+    try {
+      const topo = await fetch(GEO_URL).then(r => r.json());
+      topojson.feature(topo, topo.objects.countries).features.forEach(f => { S.geoById[Number(f.id)] = f; });
+      LISTE = LISTE.filter(c => S.geoById[c.num]);
+      hud(`Prêt · ${LISTE.length} pays`);
+    } catch {
+      hud('Contours indisponibles : vérifiez la connexion, puis rechargez la page.');
+    }
+    $('#exag').oninput = e => {
+      EXAG = +e.target.value;
+      $('#exv').textContent = '×' + EXAG;
+      applyHeights();
+    };
+    $('#go').onclick = startGame;
+  }
+  init();
+})();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
