@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Slime Lab, par Lia</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#161b24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="claude:search" content="Jeu de fabrication de slime en 3D : remplir un bol avec des ingrédients, mélanger, puis obtenir un slime sur le sol. Un robot note la pâte sur dix étoiles. Labo sombre, particules et physique viscoélastique.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700;12..96,800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+:root{
+  --ink:#0c0f14; --bench:#161b24; --edge:#262e3d; --paper:#efeadc;
+  --muted:#8e98ad; --slime:#9cf05a;
+  color-scheme:dark;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--paper);font-family:"Bricolage Grotesque",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:8px 14px 4px}
+h1{font-weight:800;font-size:clamp(1.3rem,3vw,1.8rem);margin:0;letter-spacing:-.02em}
+h1 span{background:linear-gradient(90deg,#9cf05a,#ffd76a,#ff8fd1);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lia{font-size:.85rem;color:#ffb3e6;font-style:italic}
+main{flex:1;display:flex;flex-direction:column;min-height:0}
+@media(min-width:860px){main{flex-direction:row}}
+#stage{position:relative;display:flex;flex-direction:column;flex:0 0 36vh;min-height:200px;background:radial-gradient(ellipse at 30% 20%,#5b3a8f,transparent 55%),radial-gradient(ellipse at 80% 80%,#1d6f7a,transparent 60%),radial-gradient(ellipse at 50% 25%,#2d3f66,#16203a 60%,#0c0f14 95%);border-bottom:1px solid var(--edge)}
+@media(min-width:860px){#stage{flex:1.1;border-bottom:none;border-right:1px solid var(--edge)}}
+#stage canvas{display:block;width:100%;flex:1 1 auto;min-height:0;touch-action:none;cursor:grab}
+#hint{position:absolute;left:12px;bottom:8px;font:500 .72rem "JetBrains Mono",monospace;color:var(--muted);pointer-events:none}
+#result{display:none;align-items:center;gap:6px 14px;flex-wrap:wrap;flex:0 0 auto;padding:8px 14px;border-top:1px solid var(--edge);background:var(--bench)}
+#result.show{display:flex}
+#outcome{font-weight:800;font-size:.95rem;margin:0}
+#stars{font-family:"JetBrains Mono",monospace;color:var(--slime);letter-spacing:2px;font-size:1rem}
+#robot{font-size:.8rem;color:var(--paper);margin:0;line-height:1.3;flex:1 1 220px}
+#robot b{color:var(--slime);font-weight:700}
+#panel{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
+#cats{flex:1;overflow:auto;padding:2px 12px 6px;-webkit-overflow-scrolling:touch}
+.cat{margin:8px 0 0}
+.cat h2{font-size:.78rem;font-weight:700;margin:0 0 6px;color:var(--muted);letter-spacing:.02em}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.opt{background:var(--bench);border:1px solid var(--edge);color:var(--paper);border-radius:10px;padding:6px 7px;text-align:left;font:inherit;cursor:pointer;min-height:0;transition:border-color .15s,background .15s}
+.opt:focus-visible{outline:2px solid var(--slime);outline-offset:2px}
+.opt strong{display:block;font-size:.9rem;line-height:1.2}
+.opt small{display:block;font-size:.68rem;color:var(--muted);margin-top:2px;line-height:1.2}
+.opt[aria-pressed="true"]{position:relative;background:linear-gradient(160deg,rgba(255,255,255,.22),rgba(255,255,255,.05));border-width:2px;transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.45),0 0 16px currentColor}
+.opt[aria-pressed="true"]::after{content:"✓";position:absolute;top:4px;right:7px;font-weight:800;font-size:.85rem}
+.cat:has(.opt[aria-pressed="true"]) .opt[aria-pressed="false"]{opacity:.55}
+.opt i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-bottom:4px;box-shadow:0 0 10px currentColor}
+footer{padding:8px 12px 10px;background:linear-gradient(90deg,#1f1640,#0f2a2b);border-top:1px solid var(--edge);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#count{font:500 .8rem "JetBrains Mono",monospace;color:var(--muted);flex:1;min-width:140px}
+button.main{background:linear-gradient(90deg,#9cf05a,#ffd76a);box-shadow:0 0 18px rgba(156,240,90,.45);color:#10160b;border:0;border-radius:999px;padding:12px 22px;font:800 1rem "Bricolage Grotesque",sans-serif;cursor:pointer}
+button.main:disabled{background:var(--edge);color:var(--muted);cursor:not-allowed}
+button.ghost{background:none;border:1px solid var(--edge);color:var(--paper);border-radius:999px;padding:10px 16px;font:600 .9rem "Bricolage Grotesque",sans-serif;cursor:pointer}
+button:focus-visible{outline:2px solid var(--slime);outline-offset:2px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Slime <span>Lab</span></h1>
+  <div class="lia">Lia observe. Sans vraiment cacher son ennui.</div>
+</header>
+
+<main>
+  <section id="stage" aria-label="Bol et slime en 3D">
+    <canvas id="c" aria-label="Scène 3D : glissez sur le slime pour l'étirer, dans le vide pour tourner"></canvas>
+    <div id="hint">glisser : tourner · clic droit ou Maj : déplacer · molette : zoom · inclinez : glisser · secouez : mélanger</div>
+    <div id="result" role="status" aria-live="polite">
+      <p id="outcome"></p>
+      <div id="stars" aria-hidden="true"></div>
+      <p id="robot"></p>
+    </div>
+  </section>
+
+  <section id="panel" aria-label="Ingrédients">
+    <div id="cats"></div>
+    <footer>
+      <div id="count">0 / 5 ingrédients choisis (minimum 5)</div>
+      <button class="ghost" id="reset" type="button">Recommencer</button>
+      <button class="main" id="mix" type="button" disabled>Mélanger</button>
+    </footer>
+  </section>
+</main>
+
+<script>
+/* ---------- Ingrédients : 5 catégories, 3 choix chacune ---------- */
+const CATS = [
+  { label: "Polymère", pool: [
+    { name: "Colle blanche (PVA)", desc: "Chaînes longues, le cœur du slime", color: 0xf4f1ea, e: .8, a: .6, d: .1, f: .2, g: 0 },
+    { name: "Colle transparente", desc: "Plus fluide, plus translucide", color: 0xdfe9f2, e: .7, a: .5, d: .1, f: .3, g: 0 },
+    { name: "Colle forte", desc: "Durcit à toute vitesse", color: 0xc9c2b0, e: 0, a: .2, d: .9, f: 0, g: .1 },
+    { name: "Colle parfumée", desc: "Sent bon, se comporte comme la blanche", color: 0xf7c6d9, e: .75, a: .55, d: .1, f: .25, g: 0 },
+    { name: "Colle en gel", desc: "Très élastique, un peu raide", color: 0xe6e0d0, e: .9, a: .7, d: .2, f: 0, g: 0 },
+    { name: "Colle de contact", desc: "Très collante, presque tenace", color: 0xd9b88f, e: .1, a: .9, d: .6, f: 0, g: .05 }
+  ]},
+  { label: "Activateur (réticulation)", pool: [
+    { name: "Borax dissous", desc: "Relie les chaînes entre elles", color: 0x6fb8ff, r: .9, d: .1, f: 0, g: 0 },
+    { name: "Solution de lentilles", desc: "Borate doux, réticulation plus lente", color: 0x8fc7ff, r: .8, d: .1, f: 0, g: 0 },
+    { name: "Vinaigre", desc: "Ne relie rien, dissout la magie", color: 0xe8f08a, r: .1, d: 0, f: .5, g: 0 },
+    { name: "Bicarbonate dissous", desc: "Réticule à moitié, un peu mou", color: 0xf5f5f5, r: .3, d: 0, f: .1, g: 0 },
+    { name: "Sel dissous", desc: "Presque rien ne se passe", color: 0xdfe6ee, r: .2, d: .05, f: .05, g: 0 },
+    { name: "Alun", desc: "Réticule fort, rend cassant", color: 0xb0c4de, r: .85, d: .2, f: 0, g: 0 }
+  ]},
+  { label: "Eau", pool: [
+    { name: "Tiède", desc: "Dissolution parfaite", color: 0x7fd6ff, e: 0, a: 0, d: 0, f: 0, g: 0 },
+    { name: "Froide", desc: "Lente, un peu granuleuse", color: 0x6cc4e8, e: 0, a: 0, d: 0, f: 0, g: .2 },
+    { name: "Bouillante", desc: "Bulles et grumeaux garantis", color: 0xb9e6f5, e: 0, a: 0, d: 0, f: .2, g: .4 },
+    { name: "Pétillante", desc: "Des bulles qui s'échappent", color: 0xd8f5ff, e: 0, a: 0, d: 0, f: .1, g: .15 },
+    { name: "Glacée", desc: "Retarde la dissolution", color: 0xa9e4f7, e: 0, a: 0, d: 0, f: 0, g: .1 },
+    { name: "Salée", desc: "Un peu lourde", color: 0xbfe9f0, e: -.05, a: .05, d: 0, f: .05, g: .05 }
+  ]},
+  { label: "Texture", pool: [
+    { name: "Glycérine", desc: "Souple, soyeuse, étirable", color: 0xe9d7a8, e: .1, a: -.1, d: 0, f: 0, g: 0 },
+    { name: "Huile de cuisson", desc: "Lubrifie, fluidifie", color: 0xf2b35a, e: -.1, a: 0, d: 0, f: .3, g: 0 },
+    { name: "Amidon de maïs", desc: "Poudre qui coule au fond", color: 0xf7f2e6, solid: true, e: 0, a: 0, d: .4, f: 0, g: .2 },
+    { name: "Gel capillaire", desc: "Donne du tonus", color: 0xcfe8ff, e: .15, a: .1, d: .15, f: 0, g: 0 },
+    { name: "Miel", desc: "Collant et sucré", color: 0xe6a317, e: .1, a: .2, d: 0, f: .15, g: 0 },
+    { name: "Sucre glace", desc: "Poudre fine, grumeaux", color: 0xffffff, solid: true, e: 0, a: 0, d: .3, f: 0, g: .25 }
+  ]},
+  { label: "Additif", pool: [
+    { name: "Colorant vert", desc: "Vert éclatant, teinte tout le slime", color: 0x00e83a, tint: true, sparkle: false, g: 0 },
+    { name: "Paillettes dorées", desc: "Solides, coulent au fond", color: 0xf2c14e, sparkle: true, solid: true, g: 0 },
+    { name: "Perles de polystyrène", desc: "Solides, coulent au fond", color: 0xf1ede4, solid: true, g: .1 },
+    { name: "Colorant bleu", desc: "Bleu éclatant, teinte tout le slime", color: 0x0066ff, tint: true, sparkle: false, g: 0 },
+    { name: "Billes de verre", desc: "Solides, roulent au fond", color: 0x9fd9ff, solid: true, g: .05 },
+    { name: "Glitter argenté", desc: "Solide, scintille en argent", color: 0xdfe6f0, sparkle: true, solid: true, g: 0 }
+  ]}
+];
+
+/* Chaque nouveau slime propose 3 ingrédients par catégorie, différents du slime précédent */
+let lastOffered = [[], [], [], [], []];
+const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+function newOffer() {
+  CATS.forEach((cat, ci) => {
+    const prev = lastOffered[ci];
+    const fresh = shuffle(cat.pool.filter(o => !prev.includes(o)));
+    const old = shuffle(cat.pool.filter(o => prev.includes(o)));
+    cat.opts = [...fresh, ...old].slice(0, 3);
+    lastOffered[ci] = cat.opts;
+  });
+  sel.fill(null);
+}
+
+const sel = [null, null, null, null, null];
+const $ = id => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const optColor = (ci, oi) => CATS[ci].opts[oi].color;
+const CAT_HUE = ["#ff8fd1", "#6fb8ff", "#7fe3d0", "#ffd76a", "#c89bff"];
+
+/* ---------- Physique de la recette ---------- */
+function evaluate(chosen) {
+  const s = { e: 0, a: 0, d: 0, f: 0, g: 0, r: 0 };
+  for (const o of chosen) {
+    s.e += o.e || 0; s.a += o.a || 0; s.d += o.d || 0;
+    s.f += o.f || 0; s.g += o.g || 0; s.r = Math.max(s.r, o.r || 0);
+  }
+  const E = clamp(s.e + 0.5 * s.r - 0.4 * s.f);
+  const A = clamp(s.a + 0.2 * s.r);
+  const D = clamp(s.d, 0, 1.5);
+  const F = s.f, G = s.g;
+
+  let outcome = "reussi";
+  if (D > 0.7) outcome = "solide";
+  else if (F > 0.5) outcome = "liquide";
+  else if (G > 0.4) outcome = "grumeleux";
+
+  const raw = 10 * (0.45 * E + 0.35 * A + 0.2 * (1 - Math.abs(D - 0.25) * 2));
+  // une part d'aléatoire : même une recette identique n'a pas toujours la même note
+  const jitter = (Math.random() * 2 - 1) * 1.2;
+  const beauty = chosen[4].sparkle ? 1 : 0;
+  let stars;
+  if (outcome === "reussi") {
+    stars = clamp(Math.round(raw + jitter), 1, 10);
+  } else {
+    // raté : 1 à 4 étoiles, plus si le slime est beau
+    stars = clamp(Math.round(1 + Math.random() * 3 + beauty), 1, 5);
+  }
+  return { outcome, E, stars };
+}
+
+const MSG = {
+  liquide: "Texture liquide. Ce n'est pas un slime, c'est une flaque avec des ambitions. Le vinaigre n'y est pas pour rien.",
+  solide: "Texture solide. Félicitations, vous avez fabriqué un caillou. Les géologues vous remercient.",
+  grumeleux: "Grumeaux détectés. On dirait un porridge qui a mal tourné. L'eau tiède, c'était l'idée."
+};
+function robotText(res) {
+  if (res.outcome !== "reussi") return MSG[res.outcome] + (res.stars >= 3 ? ` Mais il est joli, alors je lui accorde ${res.stars} étoiles, par pitié.` : "");
+  if (res.stars >= 9) return "Chef-d'œuvre visqueux. Je suis presque impressionné. Presque.";
+  if (res.stars >= 6) return "Correct. Pour un humain, c'est même plutôt élégant.";
+  return "Ça s'étire, c'est déjà ça. La mise en scène, par contre, laisse à désirer.";
+}
+
+/* ---------- Interface des ingrédients ---------- */
+let phase = "fill";          // fill | mixing | slime
+let currentRes = null, currentChosen = null;
+
+function renderCats() {
+  const host = $("cats");
+  host.innerHTML = "";
+  CATS.forEach((cat, ci) => {
+    const wrap = document.createElement("div");
+    wrap.className = "cat";
+    const h = document.createElement("h2");
+    h.textContent = cat.label;
+    h.style.color = CAT_HUE[ci];
+    const row = document.createElement("div");
+    row.className = "opts";
+    cat.opts.forEach((o, oi) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "opt";
+      b.setAttribute("aria-pressed", sel[ci] === oi ? "true" : "false");
+      b.innerHTML = `<i></i><strong></strong><small></small>`;
+      b.querySelector("strong").textContent = o.name;
+      b.querySelector("small").textContent = o.desc;
+      const hex = "#" + o.color.toString(16).padStart(6, "0");
+      b.querySelector("i").style.background = hex;
+      b.querySelector("i").style.color = hex;
+      b.style.borderColor = CAT_HUE[ci];
+      b.addEventListener("click", () => setChoice(ci, oi));
+      row.appendChild(b);
+    });
+    wrap.append(h, row);
+    host.appendChild(wrap);
+  });
+}
+
+function updateCount() {
+  const n = sel.filter(v => v !== null).length;
+  $("count").textContent = n < 5 ? `${n} / 5 ingrédients (minimum 5)` : phase === "fill" ? "Prêt : mélangez ou secouez le téléphone" : `${n} / 5 ingrédients`;
+  $("mix").disabled = n < 5 || phase !== "fill";
+}
+
+/* Chaque changement recommence le remplissage depuis un bol vide */
+function restartBowl() {
+  fillCur = 0;
+  clearSolids();
+  pLife.fill(0);
+  sel.forEach((oi, ci) => { if (oi !== null && CATS[ci].opts[oi].solid) dropSolids(ci, oi); });
+}
+
+function setChoice(ci, oi) {
+  requestSensors();
+  sel[ci] = oi;
+  resetSlime();
+  restartBowl();
+  if (!CATS[ci].opts[oi].solid) pour(optColor(ci, oi), false);
+  refreshBowl();
+  renderCats();
+  updateCount();
+}
+
+/* Couleur du mélange : moyenne des ingrédients choisis */
+function mixedColor() {
+  // un colorant domine : il teinte le slime entier au lieu d'être moyenné
+  const tintOpt = sel.map((oi, ci) => (oi === null ? null : CATS[ci].opts[oi])).find(o => o && o.tint);
+  if (tintOpt) return new THREE.Color(tintOpt.color);
+  const c = new THREE.Color(0, 0, 0);
+  let n = 0;
+  sel.forEach((oi, ci) => {
+    if (oi === null || CATS[ci].opts[oi].solid) return;
+    const k = new THREE.Color(optColor(ci, oi));
+    c.r += k.r; c.g += k.g; c.b += k.b; n++;
+  });
+  return n ? c.multiplyScalar(1 / n) : new THREE.Color(0xffffff);
+}
+function refreshBowl() {
+  fillTarget = sel.filter((v, ci) => v !== null && !CATS[ci].opts[v].solid).length * 0.19;
+  liqTarget.copy(mixedColor());
+}
+function resetSlime() {
+  phase = "fill";
+  blob.visible = false;
+  bowl.visible = true;
+  bowl.rotation.z = 0;
+  if (sparkles) { pivot.remove(sparkles); sparkles = null; }
+  $("result").classList.remove("show");
+}
+
+/* ---------- Scène 3D ---------- */
+const canvas = $("c");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMappingExposure = 1.25;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+camera.position.set(0, 0.7, 5.2);
+camera.lookAt(0, -0.3, 0);
+scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x223040, 0.6));
+const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+sun.position.set(2, 4, 4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -3; sun.shadow.camera.right = 3;
+sun.shadow.camera.top = 3; sun.shadow.camera.bottom = -3;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 12;
+sun.shadow.bias = -0.0008;
+scene.add(sun);
+const glow = new THREE.PointLight(0x9cf05a, 1.4, 8);
+glow.position.set(0, 1.5, 2);
+scene.add(glow);
+
+const FLOOR = -1.0;
+// Sol irrégulier : plat sous le bol, bosses autour pour lire la texture du slime
+function terrainH(x, z) {
+  const r = Math.sqrt(x * x + z * z);
+  const f = clamp((r - 0.9) / 0.5);
+  // paliers plats, comme une estrade : la hauteur est arrondie à des niveaux nets
+  const v = Math.sin(x * 1.3 + 0.5) * Math.cos(z * 1.1) + 0.5 * Math.sin(x * 0.6 - z * 0.9);
+  const bump = Math.round(v * 2) / 2 * 0.2;
+  return FLOOR + f * bump;
+}
+const floorGeo = new THREE.PlaneGeometry(10, 10, 160, 160);
+floorGeo.rotateX(-Math.PI / 2);
+const fp = floorGeo.attributes.position.array;
+for (let i = 0; i < fp.length; i += 3) fp[i + 1] = terrainH(fp[i], fp[i + 2]);
+floorGeo.computeVertexNormals();
+const floor = new THREE.Mesh(floorGeo, new THREE.MeshStandardMaterial({ color: 0x1b2333, roughness: 0.9 }));
+floor.receiveShadow = true;
+scene.add(floor);
+
+/* Bol en verre */
+const bowl = new THREE.Group();
+scene.add(bowl);
+const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.72, 1.1, 56, 1, true),
+  new THREE.MeshPhysicalMaterial({ color: 0xcfe6ff, transparent: true, opacity: 0.16, roughness: 0.05, side: THREE.DoubleSide, depthWrite: false }));
+glass.position.y = FLOOR + 0.55;
+bowl.add(glass);
+const rim = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.03, 12, 64),
+  new THREE.MeshStandardMaterial({ color: 0xcfe6ff, transparent: true, opacity: 0.5 }));
+rim.rotation.x = Math.PI / 2;
+rim.position.y = FLOOR + 1.1;
+bowl.add(rim);
+const liqColor = new THREE.Color(0xffffff);
+const liqTarget = new THREE.Color(0xffffff);
+const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.74, 1, 56),
+  new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, transparent: true, opacity: 0.45, depthWrite: false }));
+liquid.visible = false;
+bowl.add(liquid);
+let fillCur = 0, fillTarget = 0;
+
+/* Slime sur le sol */
+const pivot = new THREE.Group();
+scene.add(pivot);
+const geo = new THREE.SphereGeometry(1, 96, 72);
+const pos = geo.attributes.position.array;
+const N = pos.length / 3;
+const rest = Float32Array.from(pos);
+const vel = new Float32Array(pos.length);
+const noise = new Float32Array(N);
+for (let i = 0; i < N; i++) {
+  const x = rest[3*i], y = rest[3*i+1], z = rest[3*i+2];
+  noise[i] = Math.sin(x * 9.1) * Math.cos(y * 7.3) + Math.sin(z * 8.7 + x * 3.1);
+}
+const mat = new THREE.MeshPhysicalMaterial({ color: 0x9cf05a, roughness: 0.28, metalness: 0, clearcoat: 0.9, clearcoatRoughness: 0.12, transparent: true, opacity: 0.95, vertexColors: true });
+// paillettes incrustées dans la masse : des sommets dorés qui se déforment avec le slime
+const spkCol = new Float32Array(N * 3).fill(1);
+geo.setAttribute("color", new THREE.BufferAttribute(spkCol, 3));
+function setSpeckle(on) {
+  for (let i = 0; i < N; i++) {
+    const g = on && Math.random() < 0.14;
+    spkCol[3*i] = 1;
+    spkCol[3*i+1] = g ? 0.82 : 1;
+    spkCol[3*i+2] = g ? 0.3 : 1;
+  }
+  geo.attributes.color.needsUpdate = true;
+}
+const blob = new THREE.Mesh(geo, mat);
+blob.visible = false;
+blob.castShadow = true;
+blob.receiveShadow = true;
+pivot.add(blob);
+let sparkles = null;
+
+const P = { k: 14, c: 5, squash: 0.45, spreadXZ: 1, bumps: 0, sag: 0 };
+let target = { k: 14, c: 5, squash: 0.45, spreadXZ: 1, bumps: 0, sag: 0 };
+let grab = null, pull = new THREE.Vector3();
+let phaseT = 0, growT = 0;
+
+function resize() {
+  const r = canvas.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / r.height;
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize);
+
+/* Physique : chaque sommet suit sa cible avec un ressort amorti */
+function step() {
+  const dt = 1 / 60;
+  const { k, c, squash, spreadXZ, bumps, sag } = P;
+  const grabL = grab ? grab.local : null;
+  for (let i = 0; i < N; i++) {
+    const i3 = 3 * i;
+    const rx = rest[i3], ry = rest[i3+1], rz = rest[i3+2];
+    let tx = rx * spreadXZ, ty = ry * squash - sag, tz = rz * spreadXZ;
+    if (bumps > 0) {
+      const b = bumps * noise[i];
+      tx += rx * b; ty += ry * b; tz += rz * b;
+    }
+    if (grabL && pull.lengthSq() > 0) {
+      const dx = rx - grabL.x, dy = ry - grabL.y, dz = rz - grabL.z;
+      const w = Math.exp(-(dx*dx + dy*dy + dz*dz) / 0.14);
+      tx += pull.x * w; ty += pull.y * w; tz += pull.z * w;
+    }
+    const ax = k * (tx - pos[i3])   - c * vel[i3];
+    const ay = k * (ty - pos[i3+1]) - c * vel[i3+1];
+    const az = k * (tz - pos[i3+2]) - c * vel[i3+2];
+    vel[i3] += ax * dt; vel[i3+1] += ay * dt; vel[i3+2] += az * dt;
+    pos[i3] += vel[i3] * dt; pos[i3+1] += vel[i3+1] * dt; pos[i3+2] += vel[i3+2] * dt;
+  }
+  if (phase === "slime") {
+    // le slime ne traverse pas le sol : ses sommets suivent les bosses
+    const s = blob.scale.x, oy = pivot.position.y, ox = pivot.position.x, oz = pivot.position.z;
+    for (let i = 0; i < N; i++) {
+      const i3 = 3 * i;
+      const minLocal = (terrainH(ox + s * pos[i3], oz + s * pos[i3 + 2]) - oy) / s;
+      if (pos[i3 + 1] < minLocal) { pos[i3 + 1] = minLocal; if (vel[i3 + 1] < 0) vel[i3 + 1] = 0; }
+    }
+  }
+  geo.attributes.position.needsUpdate = true;
+  geo.computeVertexNormals();
+}
+
+function lerpParams(t) {
+  for (const key of ["k", "c", "squash", "spreadXZ", "bumps", "sag"]) P[key] += (target[key] - P[key]) * t;
+}
+
+function applyRecipe(chosen, res) {
+  const additive = chosen[4];
+  setSpeckle(!!additive.sparkle);
+  mat.color.copy(liqColor);
+  mat.emissive.copy(liqColor).multiplyScalar(0.12);
+  mat.opacity = 0.95;
+  mat.roughness = 0.28;
+  if (sparkles) { pivot.remove(sparkles); sparkles = null; }
+  if (additive.sparkle) {
+    const sp = new Float32Array(260 * 3);
+    for (let i = 0; i < 260; i++) {
+      const u = Math.random() * 2 - 1, t = Math.random() * Math.PI * 2, s = Math.sqrt(1 - u*u);
+      sp[3*i] = s*Math.cos(t)*1.04; sp[3*i+1] = u*1.04; sp[3*i+2] = s*Math.sin(t)*1.04;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(sp, 3));
+
+  }
+  if (res.outcome === "reussi") {
+    target = { k: 14 + 26 * res.E, c: 3 + 6 * (1 - res.E), squash: 0.75 + Math.random() * 0.25, spreadXZ: 0.9 + Math.random() * 0.2, bumps: 0 };
+  } else if (res.outcome === "liquide") {
+    target = { k: 2.5, c: 1.2, squash: 0.2, spreadXZ: 1.45, bumps: 0 };
+    mat.opacity = 0.82; mat.roughness = 0.05;
+  } else if (res.outcome === "solide") {
+    target = { k: 160, c: 26, squash: 0.7, spreadXZ: 1, bumps: 0 };
+    mat.color.multiplyScalar(0.55); mat.roughness = 0.6;
+  } else {
+    target = { k: 10, c: 7, squash: 0.42, spreadXZ: 1.05, bumps: 0.12 };
+    mat.roughness = 0.9;
+    target.sag = 0.15;
+  }
+  if (res.outcome === "liquide") target.sag = 0.6;
+  if (res.outcome === "solide") target.sag = 0;
+  if (res.outcome === "reussi") target.sag = 0.05;
+}
+
+function showResult(res) {
+  const labels = { liquide: "texture liquide", solide: "texture solide", grumeleux: "grumeaux" };
+  $("outcome").textContent = res.outcome === "reussi" ? "Slime réussi" : `Échec : ${labels[res.outcome]}`;
+  const filled = res.stars;
+  $("stars").textContent = "★".repeat(filled) + "☆".repeat(10 - filled) + `  ${filled}/10`;
+  $("robot").innerHTML = `<b>Robot-Juge :</b> ${robotText(res)}`;
+  $("result").classList.add("show");
+}
+
+/* ---------- Particules ---------- */
+const PMAX = 400;
+const pSolid = new Uint8Array(PMAX);
+const pPos = new Float32Array(PMAX * 3), pCol = new Float32Array(PMAX * 3), pVel = new Float32Array(PMAX * 3), pLife = new Float32Array(PMAX);
+for (let i = 0; i < PMAX; i++) pPos[3*i+1] = -100;
+const pGeo = new THREE.BufferGeometry();
+pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
+pGeo.setAttribute("color", new THREE.BufferAttribute(pCol, 3));
+const pts = new THREE.Points(pGeo, new THREE.PointsMaterial({ size: 0.2, vertexColors: true, transparent: true, opacity: 1, depthWrite: false }));
+pts.renderOrder = 2;
+scene.add(pts);
+let pCursor = 0;
+function burstAt(hex, n, x, y, z, vy, spread, solid = false) {
+  const c = new THREE.Color(hex);
+  for (let j = 0; j < n; j++) {
+    const i = pCursor; pCursor = (pCursor + 1) % PMAX;
+    const i3 = 3 * i;
+    pPos[i3] = x + (Math.random() - 0.5) * spread; pPos[i3+1] = y; pPos[i3+2] = z + (Math.random() - 0.5) * spread;
+    pVel[i3] = (Math.random() - 0.5) * 0.4; pVel[i3+1] = vy + Math.random() * 0.4; pVel[i3+2] = (Math.random() - 0.5) * 0.4;
+    pCol[i3] = c.r; pCol[i3+1] = c.g; pCol[i3+2] = c.b;
+    pLife[i] = solid ? 1e9 : 2.5;
+    pSolid[i] = solid ? 1 : 0;
+  }
+}
+/* Un ingrédient tombe dans le bol */
+function pour(hex, solid) { burstAt(hex, solid ? 14 : 34, 0, FLOOR + 1.75, 0, -1.6, 0.2, solid); }
+
+function stepParticles(dt, surf) {
+  for (let i = 0; i < PMAX; i++) {
+    if (pLife[i] <= 0) continue;
+    const i3 = 3 * i;
+    pLife[i] -= dt;
+    pVel[i3+1] -= 6 * dt;
+    pVel[i3] *= 0.98; pVel[i3+2] *= 0.98;
+    pPos[i3] += pVel[i3] * dt; pPos[i3+1] += pVel[i3+1] * dt; pPos[i3+2] += pVel[i3+2] * dt;
+    if (pSolid[i]) {
+      // solide : traverse le liquide et s'accumule au fond
+      if (pPos[i3+1] < FLOOR + 0.06) { pPos[i3+1] = FLOOR + 0.06; pVel[i3] = 0; pVel[i3+1] = 0; pVel[i3+2] = 0; }
+    } else if (pPos[i3+1] < surf || pLife[i] <= 0) {
+      // liquide absorbé par la surface
+      pLife[i] = 0; pPos[i3+1] = -100;
+    }
+  }
+  pGeo.attributes.position.needsUpdate = true;
+  pGeo.attributes.color.needsUpdate = true;
+}
+
+/* Ingrédients solides : de vrais petits objets 3D qui tombent et se posent au fond */
+const solidItems = [];
+function dropSolids(ci, oi) {
+  const o = CATS[ci].opts[oi];
+  const glitter = !!o.sparkle;
+  const n = glitter ? 26 : 22;
+  for (let j = 0; j < n; j++) {
+    const geo = glitter ? new THREE.BoxGeometry(0.12, 0.12, 0.012) : new THREE.SphereGeometry(0.085, 20, 14);
+    const mat = glitter
+      ? new THREE.MeshStandardMaterial({ color: o.color, metalness: 0.85, roughness: 0.2, emissive: 0x332200 })
+      : new THREE.MeshStandardMaterial({ color: o.color, roughness: 0.3, emissive: o.color, emissiveIntensity: 0.35 });
+    const m = new THREE.Mesh(geo, mat);
+    const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.5;
+    m.position.set(Math.cos(a) * r, FLOOR + 1.8 + Math.random() * 0.4, Math.sin(a) * r);
+    m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    m.castShadow = true;
+    scene.add(m);
+    solidItems.push({ m, vy: -1 - Math.random(), landY: FLOOR + 0.06 + Math.random() * 0.08, landed: false, r, a, sp: 1.5 + Math.random() * 2 });
+  }
+}
+function stepSolids(dt, now) {
+  const stirring = phase === "mixing";
+  for (const it of solidItems) {
+    if (!it.landed) {
+      it.vy -= 9 * dt;
+      it.m.position.y += it.vy * dt;
+      it.m.rotation.x += dt * 2;
+      if (it.m.position.y <= it.landY) { it.m.position.y = it.landY; it.landed = true; }
+    } else if (stirring) {
+      // remous : les objets tournent et sautent dans le bol
+      it.a += dt * it.sp;
+      const rr = it.r * (0.7 + 0.3 * Math.sin(now / 300 + it.sp));
+      it.m.position.x = Math.cos(it.a) * rr;
+      it.m.position.z = Math.sin(it.a) * rr;
+      it.m.position.y = it.landY + Math.abs(Math.sin(now / 180 + it.a)) * 0.35;
+      it.m.rotation.x += dt * 4;
+      it.m.rotation.y += dt * 3;
+    }
+  }
+}
+function clearSolids() {
+  for (const it of solidItems) scene.remove(it.m);
+  solidItems.length = 0;
+}
+
+/* Secouer le téléphone lance le mélange (raccourci clavier M sur ordinateur) */
+let shakeTimes = [];
+function requestSensors() {
+  for (const C of [window.DeviceOrientationEvent, window.DeviceMotionEvent]) {
+    if (C && typeof C.requestPermission === "function") C.requestPermission().catch(() => {});
+  }
+}
+function readyToMix() {
+  return phase === "fill" && sel.filter(v => v !== null).length >= 5;
+}
+function onMotion(e) {
+  const a = e.acceleration || e.accelerationIncludingGravity;
+  if (!a || a.x == null) return;
+  const mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
+  const now = performance.now();
+  if (mag < 18) return;
+  if (shakeTimes.length && now - shakeTimes[shakeTimes.length - 1] < 250) return;
+  shakeTimes.push(now);
+  shakeTimes = shakeTimes.filter(t => now - t < 1200);
+  if (shakeTimes.length >= 3) {
+    shakeTimes = [];
+    if (readyToMix()) startMix();
+  }
+}
+addEventListener("devicemotion", onMotion);
+$("mix").addEventListener("click", () => { if (readyToMix()) startMix(); });
+addEventListener("keydown", e => {
+  if ((e.key === "m" || e.key === "M") && readyToMix()) startMix();
+});
+
+/* Effets : onde de choc au mélange, poussière lumineuse dans le décor */
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64), new THREE.MeshBasicMaterial({ color: 0x9cf05a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+ring.rotation.x = -Math.PI / 2;
+ring.position.y = FLOOR + 0.02;
+scene.add(ring);
+let ringT = -1;
+const dustPos = new Float32Array(150 * 3);
+for (let i = 0; i < 150; i++) { dustPos[3*i] = (Math.random() - 0.5) * 6; dustPos[3*i+1] = (Math.random() - 0.3) * 3.2; dustPos[3*i+2] = (Math.random() - 0.5) * 6; }
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xbfe9ff, size: 0.04, transparent: true, opacity: 0.55, depthWrite: false }));
+scene.add(dust);
+
+/* Inclinaison (accéléromètre) : le slime glisse sur le sol selon sa texture */
+const tilt = { x: 0, z: 0 };
+let tiltBase = null;
+let slideGain = 0, slideFric = 1.8;
+const slide = { x: 0, z: 0, vx: 0, vz: 0 };
+function onOrientation(e) {
+  if (e.gamma == null || e.beta == null) return;
+  if (tiltBase === null) tiltBase = e.beta;
+  tilt.x = clamp(e.gamma / 18, -1, 1);
+  tilt.z = clamp((e.beta - tiltBase) / 18, -1, 1);
+}
+addEventListener("deviceorientation", onOrientation);
+function setSlide(outcome) {
+  slideGain = { liquide: 2.4, reussi: 1.2, grumeleux: 0.8, solide: 0 }[outcome];
+  slideFric = outcome === "liquide" ? 0.4 : 1.8;
+  slide.x = slide.z = slide.vx = slide.vz = 0;
+}
+
+/* ---------- Mélange ---------- */
+function startMix() {
+  if (phase !== "fill") return;
+  currentChosen = CATS.map((c, i) => c.opts[sel[i]]);
+  currentRes = evaluate(currentChosen);
+  phase = "mixing";
+  phaseT = 1.6;
+  $("mix").disabled = true;
+  $("result").classList.remove("show");
+}
+
+function finishMix() {
+  phase = "slime";
+  for (let i = 0; i < PMAX; i++) if (pSolid[i]) { pLife[i] = 0; pPos[3*i+1] = -100; }
+  clearSolids();
+  bowl.visible = false;
+  bowl.rotation.z = 0;
+  blob.visible = true;
+  growT = 0;
+  applyRecipe(currentChosen, currentRes);
+  setSlide(currentRes.outcome);
+  ringT = 0;
+  ring.material.color.copy(liqColor);
+  // le slime tombe : d'abord rond et éclaboussé, puis il s'étale selon sa texture
+  pos.set(rest);
+  P.squash = 1; P.spreadXZ = 1; P.bumps = 0; P.sag = 0;
+  for (let i = 0; i < N; i++) { vel[3*i] = rest[3*i] * 0.5; vel[3*i+1] = -0.2; vel[3*i+2] = rest[3*i+2] * 0.5; }
+  showResult(currentRes);
+  newOffer();
+  renderCats();
+  updateCount();
+}
+
+/* Caméra orbitale : rotation, zoom, déplacement sur tous les axes */
+const orbit = { target: new THREE.Vector3(0, -0.3, 0), theta: 0, phi: 1.3, radius: 5.3 };
+const orbitPointers = new Map();
+let pinchDist = 0;
+function updateCamera() {
+  const { target: t, theta, phi, radius } = orbit;
+  camera.position.set(
+    t.x + radius * Math.sin(phi) * Math.sin(theta),
+    t.y + radius * Math.cos(phi),
+    t.z + radius * Math.sin(phi) * Math.cos(theta)
+  );
+  camera.lookAt(t);
+}
+function startOrbit(e) {
+  orbitPointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey });
+  if (orbitPointers.size === 2) {
+    const [a, b] = [...orbitPointers.values()];
+    pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+  }
+}
+function moveOrbit(e) {
+  const p = orbitPointers.get(e.pointerId);
+  if (!p) return;
+  if (orbitPointers.size >= 2) {            // pincement : zoom
+    const [a, b] = [...orbitPointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinchDist > 0 && d > 0) orbit.radius = clamp(orbit.radius * pinchDist / d, 2.5, 12);
+    pinchDist = d;
+    p.x = e.clientX; p.y = e.clientY;
+    updateCamera();
+    return;
+  }
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  if (p.pan) {                             // déplacement dans le plan de la caméra
+    const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    const k = orbit.radius * 0.0016;
+    orbit.target.addScaledVector(right, -dx * k).addScaledVector(up, dy * k);
+  } else {                                 // rotation autour du slime
+    orbit.theta -= dx * 0.006;
+    orbit.phi = clamp(orbit.phi - dy * 0.006, 0.15, 1.5);
+  }
+  updateCamera();
+}
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  orbit.radius = clamp(orbit.radius * Math.exp(e.deltaY * 0.001), 2.5, 12);
+  updateCamera();
+}, { passive: false });
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+/* Clavier : flèches (x, z), Page haut/bas (y), + et - pour zoomer */
+addEventListener("keydown", e => {
+  const s = 0.2 * orbit.radius / 5.3;
+  const moves = { ArrowLeft: [-s, 0, 0], ArrowRight: [s, 0, 0], ArrowUp: [0, 0, -s], ArrowDown: [0, 0, s], PageUp: [0, s, 0], PageDown: [0, -s, 0] };
+  if (moves[e.key]) {
+    e.preventDefault();
+    orbit.target.add(new THREE.Vector3(...moves[e.key]));
+    orbit.target.clampLength(0, 3);
+    updateCamera();
+  } else if (e.key === "+" || e.key === "=") {
+    orbit.radius = clamp(orbit.radius * 0.9, 2.5, 12); updateCamera();
+  } else if (e.key === "-") {
+    orbit.radius = clamp(orbit.radius * 1.1, 2.5, 12); updateCamera();
+  }
+});
+
+/* Interaction : étirer le slime, ou orbiter la caméra */
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const plane = new THREE.Plane();
+const hitW = new THREE.Vector3();
+function toNDC(e) {
+  const r = canvas.getBoundingClientRect();
+  ndc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+  ndc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+}
+canvas.addEventListener("pointerdown", e => {
+  toNDC(e);
+  ray.setFromCamera(ndc, camera);
+  const pullable = phase === "slime" && currentRes && (currentRes.outcome === "reussi" || currentRes.outcome === "grumeleux");
+  const hit = pullable ? ray.intersectObject(blob, false)[0] : null;
+  canvas.setPointerCapture(e.pointerId);
+  if (hit) {
+    const world = hit.point.clone();
+    const local = blob.worldToLocal(world.clone());
+    const normal = camera.getWorldDirection(new THREE.Vector3()).negate();
+    plane.setFromNormalAndCoplanarPoint(normal, world);
+    grab = { local, plane, world };
+    canvas.style.cursor = "grabbing";
+  } else {
+    startOrbit(e);
+  }
+});
+canvas.addEventListener("pointermove", e => {
+  if (grab) {
+    toNDC(e);
+    ray.setFromCamera(ndc, camera);
+    if (ray.ray.intersectPlane(grab.plane, hitW)) {
+      const cur = blob.worldToLocal(hitW.clone());
+      pull.copy(cur).sub(grab.local);
+      if (pull.length() > 1.3) pull.setLength(1.3);
+    }
+  } else {
+    moveOrbit(e);
+  }
+});
+function endDrag(e) {
+  grab = null;
+  orbitPointers.delete(e.pointerId);
+  pinchDist = 0;
+  pull.set(0, 0, 0);
+  canvas.style.cursor = "grab";
+}
+canvas.addEventListener("pointerup", endDrag);
+canvas.addEventListener("pointercancel", endDrag);
+
+$("reset").addEventListener("click", () => {
+  newOffer();
+  pLife.fill(0);
+  clearSolids();
+  fillCur = 0; fillTarget = 0;
+  liqColor.set(0xffffff); liqTarget.set(0xffffff);
+  target = { k: 14, c: 5, squash: 0.45, spreadXZ: 1, bumps: 0, sag: 0 };
+  resetSlime();
+  renderCats();
+  updateCount();
+});
+
+/* Boucle */
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+
+  // remplissage du bol
+  fillCur += (fillTarget - fillCur) * Math.min(1, dt * 4);
+  liqColor.lerp(liqTarget, Math.min(1, dt * 4));
+  liquid.material.color.copy(liqColor);
+  liquid.visible = fillCur > 0.005;
+  liquid.scale.y = Math.max(fillCur, 0.001);
+  liquid.position.y = FLOOR + 0.03 + fillCur / 2;
+  const surf = FLOOR + 0.03 + fillCur;
+
+  if (phase === "mixing") {
+    phaseT -= dt;
+    bowl.rotation.z = Math.sin(now / 55) * 0.07;
+    if (Math.random() < 0.7) burstAt(0x9cf05a, 2, 0, surf, 0, 1.8, 0.7);
+    if (phaseT <= 0) finishMix();
+  }
+
+  if (phase === "slime") {
+    growT = Math.min(1, growT + dt / 0.8);
+    const s = 0.15 + 0.85 * (1 - Math.pow(1 - growT, 3));
+    blob.scale.setScalar(s);
+    let minY = 1e9;
+    for (let i = 0; i < N; i++) if (pos[3*i+1] < minY) minY = pos[3*i+1];
+    pivot.position.y = FLOOR - minY * s;   // le point le plus bas reste posé sur le sol
+  }
+
+  if (phase === "slime") {
+    slide.vx += (slideGain * tilt.x - slideFric * slide.vx) * dt;
+    slide.vz += (slideGain * tilt.z - slideFric * slide.vz) * dt;
+    slide.x = clamp(slide.x + slide.vx * dt, -2.5, 2.5);
+    slide.z = clamp(slide.z + slide.vz * dt, -2.5, 2.5);
+    pivot.position.x = slide.x;
+    pivot.position.z = slide.z;
+  }
+  lerpParams(Math.min(1, dt * 6));
+  step();
+  stepParticles(dt, surf);
+  stepSolids(dt, now);
+  dust.rotation.y += dt * 0.05;
+  if (ringT >= 0) {
+    ringT += dt;
+    const k = Math.min(1, ringT / 0.9);
+    ring.scale.setScalar(1 + k * 2.2);
+    ring.material.opacity = 0.9 * (1 - k);
+    if (k >= 1) ringT = -1;
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+
+newOffer();
+renderCats(); updateCount(); resize();
+updateCamera();
+requestAnimationFrame(loop);
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>

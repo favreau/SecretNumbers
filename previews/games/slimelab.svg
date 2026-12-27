@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <defs>
+    <radialGradient id="bg"><stop stop-color="#424174"/><stop offset="1" stop-color="#101827"/></radialGradient>
+    <linearGradient id="goo" x2=".7" y2="1"><stop stop-color="#e2ffad"/><stop offset=".48" stop-color="#9cf05a"/><stop offset="1" stop-color="#30a481"/></linearGradient>
+    <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#9ae2f4"/><stop offset="1" stop-color="#5264a4"/></linearGradient>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#a5c9ed" stroke-opacity=".12"/></pattern>
+  </defs>
+  <rect width="320" height="180" fill="url(#bg)"/><rect width="320" height="180" fill="url(#grid)"/>
+  <ellipse cx="160" cy="153" rx="85" ry="12" fill="#090e1b" opacity=".6"/>
+  <path d="M78 112 Q88 148 160 157 Q232 148 242 112Z" fill="url(#glass)"/>
+  <ellipse cx="160" cy="112" rx="82" ry="20" fill="#39637e" stroke="#a8e8f4" stroke-width="3"/>
+  <path d="M91 110 Q94 83 124 78 Q140 70 143 43 Q147 28 161 33 Q175 39 173 62 Q178 78 203 82 Q227 90 229 111 Q170 141 91 110Z" fill="url(#goo)"/>
+  <path d="M105 99 Q113 85 131 85 M150 47 Q151 39 158 40" fill="none" stroke="#efffd7" stroke-width="5" stroke-linecap="round"/>
+  <g fill="#e1ffb3" opacity=".8"><circle cx="186" cy="103" r="5"/><circle cx="205" cy="96" r="3"/><circle cx="129" cy="105" r="3"/></g>
+  <g fill="#c6a5ff"><circle cx="65" cy="65" r="3"/><circle cx="245" cy="56" r="4"/></g>
+  <path d="M247 76l3 6 6 2-6 2-3 6-2-6-6-2 6-2z" fill="#ffd76a"/>
+</svg>
