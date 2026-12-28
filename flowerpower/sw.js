@@ -1,4 +1,4 @@
-const CACHE = 'flowerpower-v22';
+const CACHE = 'flowerpower-v24';
 const THREE = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 const SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
 self.addEventListener('install', event => {

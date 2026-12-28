@@ -30,9 +30,20 @@
     border:0; border-radius:999px; padding:12px 22px; font:inherit; font-weight:700;
     background:#b9d8ff; color:#14223b; cursor:pointer;
   }
+  #soundToggle {
+    position:fixed; right:14px; bottom:calc(env(safe-area-inset-bottom, 0px) + 14px);
+    z-index:5; width:42px; height:42px; display:grid; place-items:center;
+    color:#c8ddff; background:#14213bdd; border:1px solid #536b98; border-radius:50%;
+    cursor:pointer; touch-action:manipulation;
+  }
 </style>
 </head>
 <body>
+<button id="soundToggle" type="button" aria-label="Couper le son" aria-pressed="true">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 9h4l5-4v14l-5-4H3z"/><path id="soundWaves" d="M16 8q5 4 0 8m3-11q8 7 0 14"/>
+  </svg>
+</button>
 <div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTitle">
   <article>
     <h1 id="introTitle">Le souffle du champ</h1>
@@ -46,6 +57,80 @@
 document.getElementById('enterField').addEventListener('click', () => {
   document.getElementById('intro').hidden = true;
 });
+</script>
+<script>
+// Notes douces et spatialisées, jouées uniquement lors des événements.
+(() => {
+  let audio, master, enabled = true, lastFlower = -1;
+  const toggle = document.getElementById('soundToggle');
+  async function start() {
+    if (!audio) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) { toggle.hidden = true; return; }
+      audio = new AudioContextClass();
+      master = audio.createGain(); master.gain.value = 0.32;
+      master.connect(audio.destination);
+    }
+    if (audio.state === 'suspended') await audio.resume();
+  }
+  function note(frequency, start, duration, level, destination) {
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = 'sine'; osc.frequency.value = frequency;
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(level, start + 0.045);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    osc.connect(gain); gain.connect(destination);
+    osc.start(start); osc.stop(start + duration + 0.01);
+    osc.onended = () => { osc.disconnect(); gain.disconnect(); };
+  }
+  function play(kind, x, y, z) {
+    if (!audio || !enabled || audio.state !== 'running') return;
+    const now = audio.currentTime;
+    if (kind === 'flower' && now - lastFlower < 0.14) return;
+    if (kind === 'flower') lastFlower = now;
+    const p = audio.createPanner(); p.panningModel = 'HRTF';
+    p.refDistance = 5; p.rolloffFactor = 0.7;
+    if (p.positionX) { p.positionX.value=x; p.positionY.value=y; p.positionZ.value=z; }
+    else p.setPosition(x,y,z);
+    p.connect(master);
+    if (kind === 'flower') {
+      const base = [523.25, 587.33, 659.25, 783.99][Math.floor(Math.random()*4)];
+      note(base, now, 0.65, 0.07, p);
+      note(base*1.5, now+0.09, 0.6, 0.025, p);
+    } else {
+      [392, 493.88, 587.33, 783.99].forEach((f,i) => note(f, now+i*0.12, 0.85, 0.045, p));
+    }
+    setTimeout(() => p.disconnect(), 2000);
+  }
+  window.addEventListener('field-sound', e => {
+    const d=e.detail; play(d.kind,d.x,d.y,d.z);
+  });
+  document.getElementById('enterField').addEventListener('click', () => start().catch(()=>{}));
+  toggle.addEventListener('click', async () => {
+    enabled=!enabled;
+    if (enabled) await start().catch(()=>{});
+    if (master) master.gain.setTargetAtTime(enabled ? 0.32 : 0, audio.currentTime, 0.08);
+    toggle.setAttribute('aria-pressed',String(enabled));
+    toggle.setAttribute('aria-label',enabled?'Couper le son':'Activer le son');
+    document.getElementById('soundWaves').setAttribute('d',enabled?'M16 8q5 4 0 8m3-11q8 7 0 14':'M16 9l6 6m0-6l-6 6');
+  });
+  function listen() {
+    if (audio && enabled && audio.state === 'running') {
+      const l=audio.listener, p=camera.position;
+      const f=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+      const u=new THREE.Vector3(0,1,0).applyQuaternion(camera.quaternion);
+      if (l.positionX) {
+        l.positionX.value=p.x; l.positionY.value=p.y; l.positionZ.value=p.z;
+        l.forwardX.value=f.x; l.forwardY.value=f.y; l.forwardZ.value=f.z;
+        l.upX.value=u.x; l.upY.value=u.y; l.upZ.value=u.z;
+      } else {
+        l.setPosition(p.x,p.y,p.z); l.setOrientation(f.x,f.y,f.z,u.x,u.y,u.z);
+      }
+    }
+    requestAnimationFrame(listen);
+  }
+  requestAnimationFrame(listen);
+})();
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -561,6 +646,12 @@ function updateFlowers(dt) {
     f.group.scale.setScalar(s);
     if (f.willBloom && k > 0.68) {
       const bloomK = Math.min((k - 0.68) / 0.32, 1);
+      if (!f.soundPlayed) {
+        f.soundPlayed = true;
+        window.dispatchEvent(new CustomEvent('field-sound', {detail:{
+          kind:'flower', x:f.group.position.x, y:f.height, z:f.group.position.z
+        }}));
+      }
       f.head.scale.setScalar(0.04 + 0.96 * (1 - Math.pow(1 - bloomK, 1.9)));
       if (bloomK >= 1) f.bloomed = true;
     }
@@ -746,7 +837,13 @@ function updateDance(dt) {
   danceCenter.set(0, 3.8 + Math.sin(danceTime * 0.6) * 0.25, 0);
   danceRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
   danceUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
-  return danceTime % 16;
+  const phase = danceTime % 16;
+  if (Math.floor((previous-6)/16) < Math.floor((danceTime-6)/16)) {
+    window.dispatchEvent(new CustomEvent('field-sound', {detail:{
+      kind:'dance', x:danceCenter.x, y:danceCenter.y, z:danceCenter.z
+    }}));
+  }
+  return phase;
 }
 function dancePosition(index, total, out) {
   const u = index / total, radius = Math.min(4, 2.3 + total * 0.045);
