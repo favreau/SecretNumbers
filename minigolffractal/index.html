@@ -57,10 +57,29 @@
   button.active { border-color:var(--acc); background:#18334d; color:var(--acc); }
   #hint { position:absolute; z-index:1; left:12px; bottom:12px;
     font-size:12px; opacity:.7; pointer-events:none; }
-  #msg { position:fixed; left:50%; top:22%; transform:translateX(-50%); font-size:22px; font-weight:700;
-    color:var(--gold); text-shadow:0 2px 12px #000; pointer-events:none; display:none; text-align:center; }
+  #msg {
+    --accent:#ff858c; position:fixed; z-index:4; left:50%; top:46%; transform:translate(-50%,-50%);
+    width:min(340px,calc(100vw - 32px)); display:none; flex-direction:column; align-items:center;
+    gap:10px; padding:24px; box-sizing:border-box; border-radius:22px; text-align:center;
+    color:var(--fg); background:linear-gradient(150deg,#202c43f5,#101624fa);
+    border:1px solid color-mix(in srgb,var(--accent) 55%,transparent);
+    box-shadow:0 18px 65px #0009,0 0 32px #0005;
+    cursor:pointer; font-family:inherit;
+  }
+  #msg[data-result="win"] { --accent:#70e1a3; }
+  #msg .result-icon {
+    display:grid; place-items:center; width:48px; height:48px; border-radius:50%;
+    background:#ffffff0d; color:var(--accent); border:1px solid currentColor;
+  }
+  #msg .result-title { font-size:26px; font-weight:800; letter-spacing:-.03em; color:var(--accent); }
+  #msg .result-detail { font-size:14px; line-height:1.45; color:#c2cce0; }
+  #msg .result-action { margin-top:5px; background:var(--accent); color:#101724;
+    border-radius:999px; padding:10px 24px; font-size:15px; font-weight:750; }
+  #msg:hover .result-action, #msg:focus-visible .result-action { filter:brightness(1.12); }
+  #msg:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
   /* Sur bureau, les commandes occupent une colonne à droite. */
   @media (min-width: 861px) {
+    #msg { left:calc((100% - min(380px, 38vw)) / 2); }
     body { flex-direction:row; }
     #viewer { flex:1 1 0; min-width:0; }
     #panel { flex:0 0 min(380px, 38vw); width:min(380px, 38vw); max-height:none; height:100%; box-sizing:border-box;
@@ -85,7 +104,6 @@
 </head>
 <body>
 <div id="viewer">
-  <div id="hint">Glisser : tourner · Molette ou pincement : zoom · Envoie la bille dans le trou</div>
   <aside id="render-panel" class="collapsed" aria-label="Contrôles de rendu">
     <button id="render-toggle" type="button" aria-expanded="false" aria-controls="render-body">
       <span>Rendu &amp; grille</span>
@@ -107,12 +125,13 @@
       </label>
       <label>Exagération altitude <span id="vexag">1.00×</span><input type="range" id="exag" min="1" max="10" step="0.25" value="1"></label>
       <label><input type="checkbox" id="normalize" checked> Altitude normalisée (min → max)</label>
+      <label><input type="checkbox" id="grassToggle"> Herbe procédurale</label>
     </div>
   </aside>
 </div>
 <div id="panel">
   <h1>Minigolf fractal</h1>
-  <div class="formula" id="formula">z ← z<sup>p</sup> + (cx + i·cy), z₀ = case (x,z)<br>hauteur du sol = 12 · f (f = temps d'évasion lissé)</div>
+  <div class="formula" id="formula" hidden></div>
   <label for="fractal">Fractale
     <select id="fractal">
       <option value="julia">Julia multipuissance</option>
@@ -136,31 +155,27 @@
         <button id="pad-center" type="button">Centrer (0, 0)</button>
         <button id="gps-btn" type="button">GPS → (cx, cy)</button>
       </div>
-      <div id="gps-status" class="gps-info">GPS : inactif</div>
+      <div id="gps-status" class="gps-info" hidden></div>
     </div>
   </div>
 
   <label>puissance <span id="vc">2.00</span><input type="range" id="c" min="2" max="10" step="0.05" value="2"></label>
   <label>itérations <span id="vit">100</span><input type="range" id="iter" min="20" max="300" step="10" value="100"></label>
   <label>rayon de lissage du relief <span id="vd">3</span> voxels<input type="range" id="d" min="1" max="20" step="1" value="3"></label>
-  <div class="stats">Coups : <b id="coups">0</b> · Temps : <b id="temps">0.0</b> s</div>
-  <div id="etat"></div>
+  <div class="stats" hidden><b id="coups">0</b><b id="temps">0.0</b></div>
+  <div id="etat" hidden></div>
   <div class="row">
     <button id="accel" type="button">Accéléromètre : auto</button>
-    <button id="over" type="button">Vue d'ensemble (M)</button>
-    <button id="reset" type="button">Recommencer (R)</button>
   </div>
 </div>
-<div id="msg"></div>
-<div id="intro">
-  <div class="intro-card">
-    <h2>Minigolf fractal</h2>
-    <p>Le sol est un relief en voxels, calculé par une fractale : la hauteur de chaque case vient de la valeur de la fonction en ce point.</p>
-    <p>Ta bille roule sur ce green fractal, guidée par la pente, et doit atteindre le drapeau du trou en le moins de coups possible. Change les paramètres pour modeler le terrain et créer le chemin.</p>
-    <p>Glisse sur la scène pour tourner, molette ou pincement pour zoomer. Chaque changement de paramètre compte comme un coup.</p>
-    <button id="intro-close" type="button">Jouer</button>
-  </div>
-</div>
+<button id="msg" type="button">
+  <span class="result-icon" aria-hidden="true">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h7"/></svg>
+  </span>
+  <span class="result-title" id="resultTitle"></span>
+  <span class="result-detail" id="resultDetail"></span>
+  <span class="result-action">Recommencer</span>
+</button>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -180,7 +195,6 @@ const params = { ...DEFAULT };
 let MAX_IT = 100;
 const TERRAIN_SCALE = 12;
 const BOWL_DEPTH = 0, BOWL_RADIUS = 4;
-const BOTTOM = -140;
 const ANIM = 0.08;
 const G = 32, TILT_FORCE = 35, FRIC = 0.995, DT = 1 / 60, RAD = 1.2;
 
@@ -195,7 +209,12 @@ let terrainAnimating = true, cornerColors;
 let bx = 0, bz = 0, vx = 0, vz = 0;
 let slopeDist = 3;   // distance, en voxels, des points pris pour calculer la pente
 // Positions des drapeaux, en fraction du demi-côté de la grille
-const FLAG_SPOTS = [[0.62, 0.6]];
+let goalPosition = null;
+function chooseGoal() {
+  const angle = Math.random() * Math.PI * 2;
+  const radius = 0.38 + Math.random() * 0.40;
+  goalPosition = [Math.cos(angle) * radius, Math.sin(angle) * radius];
+}
 const FLAG_RADIUS = 1.2;
 let coups = 0, temps = 0, won = false, overview = false;
 
@@ -700,8 +719,8 @@ renderer.shadowMap.autoUpdate = false;
 document.getElementById('viewer').prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b0d14);
-scene.fog = new THREE.FogExp2(0x111729, 0.0042);
+scene.background = new THREE.Color(0x9ec9e8);
+scene.fog = new THREE.FogExp2(0x9ec9e8, 0.0032);
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1200);
 
@@ -711,9 +730,9 @@ const skyMat = new THREE.ShaderMaterial({
   depthWrite: false,
   uniforms: {
     uSunDir: { value: sunDir },
-    uZenith: { value: new THREE.Color(0x050811) },
-    uMidSky: { value: new THREE.Color(0x101c36) },
-    uHorizon: { value: new THREE.Color(0x283a5c) },
+    uZenith: { value: new THREE.Color(0x3684c9) },
+    uMidSky: { value: new THREE.Color(0x70b6e4) },
+    uHorizon: { value: new THREE.Color(0xb9dbef) },
     uSunColor: { value: new THREE.Color(0xffdfa8) },
   },
   vertexShader: `
@@ -737,6 +756,12 @@ const skyMat = new THREE.ShaderMaterial({
       p *= 17.0;
       return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
     }
+    float cloudNoise(vec2 p) {
+      vec2 i = floor(p), f = fract(p);
+      f = f*f*(3.0-2.0*f);
+      return mix(mix(hash(vec3(i, 0.0)), hash(vec3(i+vec2(1,0), 0.0)), f.x),
+                 mix(hash(vec3(i+vec2(0,1), 0.0)), hash(vec3(i+vec2(1,1), 0.0)), f.x), f.y);
+    }
 
     void main() {
       vec3 dir = normalize(vWorldDir);
@@ -748,22 +773,25 @@ const skyMat = new THREE.ShaderMaterial({
       col += uSunColor * pow(sunAmt, 12.0) * 0.16;
       col += uSunColor * smoothstep(0.9985, 0.9997, sunAmt) * 1.4;
 
-      vec3 starCell = floor(dir * 260.0);
-      float starRnd = hash(starCell);
-      float starMask = step(0.9965, starRnd) * smoothstep(0.18, 0.75, dir.y);
-      col += vec3(0.75, 0.85, 1.0) * starMask * 0.65;
+      vec2 cloudUV = dir.xz / max(dir.y + 0.13, 0.08) * 1.5;
+      float clouds = cloudNoise(cloudUV)*0.58 + cloudNoise(cloudUV*2.03)*0.28
+                   + cloudNoise(cloudUV*4.11)*0.14;
+      float coverage = smoothstep(0.49, 0.73, clouds) * smoothstep(0.01, 0.20, dir.y);
+      col = mix(col, vec3(0.94, 0.96, 0.98), coverage * 0.88);
 
       if (dir.y < 0.0) {
         col = mix(uHorizon * 0.65, uZenith * 0.5, clamp(-dir.y * 2.5, 0.0, 1.0));
       }
       gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <encodings_fragment>
     }
   `
 });
 const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(700, 32, 24), skyMat);
 scene.add(skyMesh);
 
-scene.add(new THREE.HemisphereLight(0x8bb4e8, 0x111522, 0.28));
+scene.add(new THREE.HemisphereLight(0xc8e6ff, 0x6d795e, 0.85));
 
 const sun = new THREE.DirectionalLight(0xffe9c2, 1.15);
 sun.position.set(55, 85, 35);
@@ -780,20 +808,143 @@ const terrainMat = new THREE.MeshStandardMaterial({
   vertexColors: true,
   roughness: 0.86,
   metalness: 0.03,
-  side: THREE.DoubleSide
+  side: THREE.DoubleSide,
+  transparent: true,
+  depthWrite: true
 });
+// Fondu progressif vers la brume aux limites du parcours.
+const terrainEdge = { value: WORLD_HALF };
+terrainMat.onBeforeCompile = shader => {
+  shader.uniforms.uTerrainHalf = terrainEdge;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec2 vTerrainXZ;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTerrainXZ = position.xz;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform float uTerrainHalf;\nvarying vec2 vTerrainXZ;')
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      float edgeDistance = uTerrainHalf - max(abs(vTerrainXZ.x), abs(vTerrainXZ.y));
+      float fadeWidth = clamp(uTerrainHalf * 0.18, 5.0, 20.0);
+      diffuseColor.a *= smoothstep(0.0, fadeWidth, edgeDistance);
+    `);
+};
 let terrainGeo = null;
 let terrainMesh = null;
 let posArr, colArr;
+let grassMesh = null, grassEnabled = false, grassRoots = [], grassExtent = 0;
+const grassBall = { value: new THREE.Vector2() };
 
-const baseMesh = new THREE.Mesh(
-  new THREE.PlaneGeometry(1, 1),
-  new THREE.MeshStandardMaterial({ color: 0x0b0e18, roughness: 1 })
-);
-baseMesh.rotation.x = -Math.PI / 2;
-baseMesh.position.y = BOTTOM;
-baseMesh.receiveShadow = true;
-scene.add(baseMesh);
+const grassChunks = [];
+function grassGeometry(blades, width) {
+  const geo = new THREE.BufferGeometry();
+  const blade = [-0.07,0,0, 0.07,0,0, -0.045,0.28,0.025, 0.045,0.28,0.025, 0.06,0.52,0.08];
+  const vertices = [], indices = [];
+  for (let b=0; b<blades; b++) {
+    const angle=b*2.399963, cs=Math.cos(angle), sn=Math.sin(angle);
+    const radius=0.24*Math.sqrt((b+0.5)/blades), ox=cs*radius, oz=sn*radius;
+    const height=0.72+0.28*((b*7%blades)/Math.max(1,blades-1)), base=vertices.length/3;
+    for (let v=0; v<5; v++) {
+      const x=blade[v*3]*width, y=blade[v*3+1]*height, z=blade[v*3+2];
+      vertices.push(ox+x*cs-z*sn, y, oz+x*sn+z*cs);
+    }
+    indices.push(base,base+1,base+2, base+1,base+3,base+2, base+2,base+3,base+4);
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setIndex(indices); geo.computeVertexNormals();
+  return geo;
+}
+function createGrass() {
+  grassExtent = WORLD_HALF;
+  const geometries = [grassGeometry(100,0.72), grassGeometry(20,1.6), grassGeometry(5,3.2)];
+  const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uGrassBall = grassBall;
+    shader.uniforms.uTerrainHalf = terrainEdge;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec2 uGrassBall;\nuniform float uTerrainHalf;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec2 root = instanceMatrix[3].xz;
+        float edgeDistance = uTerrainHalf - max(abs(root.x), abs(root.y));
+        float edgeFade = smoothstep(0.0, clamp(uTerrainHalf * 0.18, 5.0, 20.0), edgeDistance);
+        transformed.y *= edgeFade;
+        vec2 away = root - uGrassBall;
+        float distanceToBall = length(away);
+        float pressure = 1.0 - smoothstep(0.5, 2.3, distanceToBall);
+        vec2 direction = away / max(distanceToBall, 0.001);
+        vec2 localDir = vec2(dot(direction, normalize(instanceMatrix[0].xz)),
+                             dot(direction, normalize(instanceMatrix[2].xz)));
+        float tip = clamp(position.y / 0.52, 0.0, 1.0);
+        transformed.xz += localDir * pressure * tip * tip * 0.44;
+        transformed.y *= 1.0 - pressure * tip * 0.78;
+      `);
+  };
+  grassMesh = new THREE.Group();
+  scene.add(grassMesh);
+  const count = matchMedia('(pointer: coarse)').matches ? 14000 : 45000;
+  const buckets = Array.from({length:36}, () => []);
+  const dummy = new THREE.Object3D();
+  let seed = 92173;
+  function randomGrass() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }
+  grassRoots = [];
+  for (let i=0; i<count; i++) {
+    const x=(randomGrass()*2-1)*WORLD_HALF, z=(randomGrass()*2-1)*WORLD_HALF;
+    dummy.position.set(x,0,z); dummy.rotation.y=randomGrass()*Math.PI*2;
+    const scale=0.65+randomGrass()*0.7;
+    dummy.scale.setScalar(scale); dummy.updateMatrix();
+    const color=new THREE.Color().setHSL(0.27+randomGrass()*0.09,0.45+randomGrass()*0.2,0.23+randomGrass()*0.18);
+    const root={x,z,matrix:dummy.matrix.clone(),color};
+    const col=Math.min(5,Math.floor((x+WORLD_HALF)/(2*WORLD_HALF)*6));
+    const row=Math.min(5,Math.floor((z+WORLD_HALF)/(2*WORLD_HALF)*6));
+    buckets[row*6+col].push(root); grassRoots.push(root);
+  }
+  grassChunks.length=0;
+  for (const roots of buckets) {
+    if (!roots.length) continue;
+    const levels=geometries.map(geo => {
+      const mesh=new THREE.InstancedMesh(geo,mat,roots.length);
+      mesh.frustumCulled=false;
+      roots.forEach((root,i) => mesh.setColorAt(i,root.color));
+      grassMesh.add(mesh); return mesh;
+    });
+    for (let i=1;i<levels.length;i++) levels[i].instanceMatrix=levels[0].instanceMatrix;
+    const center=new THREE.Vector2();
+    for (const root of roots) center.add(new THREE.Vector2(root.x,root.z));
+    center.multiplyScalar(1/roots.length);
+    grassChunks.push({roots,levels,center});
+  }
+  alignGrass();
+}
+function alignGrass() {
+  if (!grassMesh || !grassEnabled || !corner) return;
+  const ratio = WORLD_HALF / grassExtent;
+  for (const chunk of grassChunks) {
+    chunk.center.multiplyScalar(ratio);
+    for (let i=0; i<chunk.roots.length; i++) {
+      const root=chunk.roots[i];
+      if (ratio !== 1) {
+        root.x *= ratio; root.z *= ratio;
+        root.matrix.elements[12] = root.x; root.matrix.elements[14] = root.z;
+      }
+      root.matrix.elements[13]=groundAt(root.x,root.z)-0.025;
+      chunk.levels[0].setMatrixAt(i,root.matrix);
+    }
+    chunk.levels[0].instanceMatrix.needsUpdate=true;
+  }
+  grassExtent = WORLD_HALF;
+}
+function updateGrassLOD() {
+  if (!grassEnabled || !grassMesh) return;
+  for (const chunk of grassChunks) {
+    const d=Math.hypot(chunk.center.x-camera.position.x,chunk.center.y-camera.position.z);
+    const level=d<16 ? 0 : d<36 ? 1 : 2;
+    for (let i=0;i<3;i++) chunk.levels[i].visible=i===level;
+  }
+}
+document.getElementById('grassToggle').addEventListener('change', e => {
+  grassEnabled=e.target.checked;
+  if (grassEnabled && !grassMesh) createGrass();
+  if (grassMesh) grassMesh.visible=grassEnabled;
+  if (grassEnabled) alignGrass();
+});
 
 const goalMesh = new THREE.Mesh(
   new THREE.CylinderGeometry(0.45, 0.45, 0.08, 24),
@@ -838,9 +989,12 @@ function terrainColor(hNorm, f, slope, out) {
 function rebuildGrid(newRes, instant = false) {
   N = newRes;
   WORLD_HALF = (N - 1) / 2;
+  terrainEdge.value = WORLD_HALF;
   NC = N + 1;
   START = [Math.floor(N / 2), Math.floor(N / 2)];
-  GOAL = [N - 5, N - 5];
+  GOAL = goalPosition
+    ? goalPosition.map(v => Math.round((v * WORLD_HALF + WORLD_HALF)))
+    : [N - 5, N - 5];
 
   fvals = new Float32Array(N * N);
   fcur = new Float32Array(N * N);
@@ -879,7 +1033,6 @@ function rebuildGrid(newRes, instant = false) {
   terrainMesh.receiveShadow = true;
   scene.add(terrainMesh);
 
-  baseMesh.scale.set(N, N, 1);
 
   const shadowExtent = WORLD_HALF + 8;
   sun.shadow.camera.left = -shadowExtent;
@@ -965,6 +1118,7 @@ function updateTerrain() {
   terrainGeo.attributes.color.needsUpdate = true;
   pathDirty = true;
   terrainGeo.computeVertexNormals();
+  alignGrass();
 }
 
 // ---------- Drapeaux à ramasser ----------
@@ -979,7 +1133,7 @@ function buildFlags() {
   flagGroup.clear();
   flags = [];
   flagsGot = 0;
-  for (const [fx, fz] of FLAG_SPOTS) {
+  for (const [fx, fz] of [[worldOf(GOAL[0]), worldOf(GOAL[1])]]) {
     const g = new THREE.Group();
     g.scale.setScalar(2);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.2, 8), poleMat);
@@ -993,7 +1147,7 @@ function buildFlags() {
     ring.position.y = 0.03;
     g.add(hole, ring, pole, cloth);
     flagGroup.add(g);
-    flags.push({ x: fx * WORLD_HALF, z: fz * WORLD_HALF, got: false, group: g });
+    flags.push({ x: fx, z: fz, got: false, group: g });
   }
 }
 
@@ -1322,19 +1476,23 @@ ui.renderToggle.addEventListener('click', () => {
   ui.renderToggle.setAttribute('aria-expanded', String(!collapsed));
 });
 
+function showResult(kind, title, detail) {
+  ui.msg.dataset.result = kind;
+  document.getElementById('resultTitle').textContent = title;
+  document.getElementById('resultDetail').textContent = detail;
+  ui.msg.style.display = 'flex';
+}
 function refreshStatus() {
   if (fell) {
     ui.etat.innerHTML = '<span style="color:#f87171">Game over : la bille est tombée du terrain</span>';
-    ui.msg.textContent = 'Game over · R pour recommencer';
-    ui.msg.style.display = 'block';
+    showResult('loss', 'Game Over', 'La bille est sortie du parcours.');
     return;
   }
   ui.coups.textContent = coups;
   ui.temps.textContent = temps.toFixed(1);
   if (won) {
     ui.etat.innerHTML = '<span class="ok">Arrivé !</span>';
-    ui.msg.textContent = `Dans le trou ! ${coups} coup(s) · ${temps.toFixed(1)} s`;
-    ui.msg.style.display = 'block';
+    showResult('win', 'Parcours réussi', `${coups} coup(s) en ${temps.toFixed(1)} s`);
     return;
   }
   const tiltInfo = accelState.enabled ? ` · Inclinaison : ${accelState.status}` : '';
@@ -1420,6 +1578,7 @@ powerEl.addEventListener('change', () => { if (!won) { coups++; refreshStatus();
 
 function resetGame() {
   // Rejouer conserve la fractale et tous les réglages du parcours.
+  if (!goalPosition || won) chooseGoal();
   bx = 0; bz = 0;
   vx = 0; vz = 0;
   fell = false; fallY = 0; fallV = 0;
@@ -1433,17 +1592,13 @@ function resetGame() {
   applyParams();
 }
 
-document.getElementById('reset').addEventListener('click', resetGame);
-document.getElementById('over').addEventListener('click', () => { overview = !overview; });
+ui.msg.addEventListener('click', resetGame);
 window.addEventListener('keydown', e => {
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (k === 'm') overview = !overview;
   if (k === 'r') resetGame();
 });
 
-document.getElementById('intro-close').addEventListener('click', () => {
-  document.getElementById('intro').style.display = 'none';
-});
 
 const viewer = document.getElementById('viewer');
 function resizeView() {
@@ -1501,6 +1656,7 @@ function animate() {
   } else {
     ballMesh.position.set(bx, groundAt(bx, bz) + RAD, bz);
   }
+  grassBall.value.set(bx, bz);
   goalMesh.visible = false;
   goalMesh.rotation.y += 0.02;
 
@@ -1519,6 +1675,7 @@ function animate() {
   camera.lookAt(focus.x, focus.y, focus.z);
 
   skyMesh.position.copy(camera.position);
+  updateGrassLOD();
 
   renderer.render(scene, camera);
 }
