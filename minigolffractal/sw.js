@@ -1,4 +1,4 @@
-const CACHE = 'minigolffractal-v16';
+const CACHE = 'minigolffractal-v18';
 const THREE = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 const SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
 self.addEventListener('install', event => {

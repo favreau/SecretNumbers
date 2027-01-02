@@ -100,18 +100,29 @@
   .intro-card h2 { margin:0 0 10px; font-size:20px; color:var(--gold); }
   .intro-card p { margin:0 0 10px; font-size:14px; line-height:1.45; }
   .intro-card button { margin-top:6px; padding:10px 18px; font-size:15px; font-weight:600; }
+  .adventure { background:linear-gradient(135deg,#214b43,#202e50); border:1px solid #477c76;
+    border-radius:14px; padding:12px; margin:10px 0; }
+  .adventure label { margin-top:8px; }
+  .adventure p { margin:0; color:#d5e9db; font-size:14px; line-height:1.45; }
+  #mathTools { margin:12px 0; border:1px solid #3c6175; border-radius:14px;
+    background:#152637; padding:12px; }
+  #mathTools h2 { color:var(--acc); font-size:17px; margin:0 0 6px; }
+  #mathTools p { color:#c3d9e7; font-size:13px; line-height:1.4; margin:0 0 10px; }
+  #intro { background:radial-gradient(ellipse at 30% 20%,#284b64e8,#10172bf2); }
+  .intro-card { background:linear-gradient(145deg,#24463f,#202d49); border-radius:24px; padding:26px; }
+  .intro-card h2 { font-size:28px; }
 </style>
 </head>
 <body>
 <div id="viewer">
   <aside id="render-panel" class="collapsed" aria-label="Contrôles de rendu">
     <button id="render-toggle" type="button" aria-expanded="false" aria-controls="render-body">
-      <span>Rendu &amp; grille</span>
+      <span>Décorer le parcours</span>
       <span class="chev">▾</span>
     </button>
     <div id="render-body">
-      <label>Résolution grille <span id="vres">128×128</span><input type="range" id="res" min="64" max="256" step="16" value="128"></label>
-      <label for="colormap">Colormap
+      <label>Détails du terrain <span id="vres">128×128</span><input type="range" id="res" min="64" max="256" step="16" value="128"></label>
+      <label for="colormap">Couleurs
         <select id="colormap">
           <option value="relief">Relief (naturel)</option>
           <option value="turbo">Turbo</option>
@@ -123,16 +134,19 @@
           <option value="slope">Inclinaison (pente)</option>
         </select>
       </label>
-      <label>Exagération altitude <span id="vexag">1.00×</span><input type="range" id="exag" min="1" max="10" step="0.25" value="1"></label>
-      <label><input type="checkbox" id="normalize" checked> Altitude normalisée (min → max)</label>
-      <label><input type="checkbox" id="grassToggle"> Herbe procédurale</label>
+      <label>Hauteur des collines <span id="vexag">1.00×</span><input type="range" id="exag" min="1" max="10" step="0.25" value="1"></label>
+      <label><input type="checkbox" id="normalize" checked> Étaler les couleurs sur le relief</label>
+      <label><input type="checkbox" id="grassToggle"> Faire pousser l’herbe</label>
     </div>
   </aside>
 </div>
 <div id="panel">
-  <h1>Minigolf fractal</h1>
-  <div class="formula" id="formula" hidden></div>
-  <label for="fractal">Fractale
+  <h1>⛳ Minigolf des mondes</h1>
+  <section id="mathTools" aria-labelledby="mathTitle">
+  <h2 id="mathTitle">Fabrique tes pentes</h2>
+  <div class="formula" id="formula"></div>
+  <p>Choisis une formule et déplace le point pour sculpter les collines et les creux. La bille suit les pentes : change-les pour la guider vers le drapeau !</p>
+  <label for="fractal">Forme mathématique
     <select id="fractal">
       <option value="julia">Julia multipuissance</option>
       <option value="burningShip">Burning Ship</option>
@@ -147,25 +161,52 @@
   </label>
 
   <div class="pad-row">
-    <canvas id="pad2d" width="148" height="148" aria-label="Pad 2D pour cx et cy"></canvas>
+    <canvas id="pad2d" width="148" height="148" aria-label="Carré pour régler les deux coordonnées de la formule"></canvas>
     <div class="pad-meta">
       <div>cx : <b id="va">-0.70</b></div>
       <div>cy : <b id="vb">0.27</b></div>
       <div class="row" style="margin-top:0;">
         <button id="pad-center" type="button">Centrer (0, 0)</button>
-        <button id="gps-btn" type="button">GPS → (cx, cy)</button>
+        <button id="gps-btn" type="button">Position de la bille → point</button>
       </div>
       <div id="gps-status" class="gps-info" hidden></div>
     </div>
   </div>
 
-  <label>puissance <span id="vc">2.00</span><input type="range" id="c" min="2" max="10" step="0.05" value="2"></label>
-  <label>itérations <span id="vit">100</span><input type="range" id="iter" min="20" max="300" step="10" value="100"></label>
-  <label>rayon de lissage du relief <span id="vd">3</span> voxels<input type="range" id="d" min="1" max="20" step="1" value="3"></label>
+  <label>Puissance <span id="vc">2.00</span><input type="range" id="c" min="2" max="10" step="0.05" value="2"></label>
+  <label>Précision du calcul <span id="vit">100</span><input type="range" id="iter" min="20" max="300" step="10" value="100"></label>
+  <label>Douceur du relief <span id="vd">3</span><input type="range" id="d" min="1" max="20" step="1" value="3"></label>
+  </section>
+  <div class="adventure">
+    <p>Choisis un monde, puis transforme ses pentes pour guider la bille jusqu’au drapeau.</p>
+    <label>Mon monde
+      <select id="worldPreset">
+        <option value="meadow">Green enchanté</option>
+        <option value="ice">Montagnes de glace</option>
+        <option value="lava">Volcan de feu</option>
+        <option value="rainbow">Arc-en-ciel</option>
+      </select>
+    </label>
+    <label>Hauteur des collines
+      <select id="hillLevel">
+        <option value="1">Douces</option>
+        <option value="2">Moyennes</option>
+        <option value="4">Géantes</option>
+      </select>
+    </label>
+  </div>
   <div class="stats" hidden><b id="coups">0</b><b id="temps">0.0</b></div>
   <div id="etat" hidden></div>
   <div class="row">
     <button id="accel" type="button">Accéléromètre : auto</button>
+  </div>
+</div>
+<div id="intro">
+  <div class="intro-card">
+    <h2>⛳ Minigolf des mondes</h2>
+    <p>Une bille aventureuse doit rejoindre le drapeau doré. Devant elle, les collines changent de forme comme par magie.</p>
+    <p>Déplace le point, choisis une formule et règle les pentes. Observe la bille rouler vers les creux, puis transforme le terrain pour lui ouvrir un chemin.</p>
+    <button id="intro-close" type="button">C’est parti !</button>
   </div>
 </div>
 <button id="msg" type="button">
@@ -1485,14 +1526,14 @@ function showResult(kind, title, detail) {
 function refreshStatus() {
   if (fell) {
     ui.etat.innerHTML = '<span style="color:#f87171">Game over : la bille est tombée du terrain</span>';
-    showResult('loss', 'Game Over', 'La bille est sortie du parcours.');
+    showResult('loss', 'Oups !', 'La bille a dévalé hors du monde. Essaie un nouveau chemin !');
     return;
   }
   ui.coups.textContent = coups;
   ui.temps.textContent = temps.toFixed(1);
   if (won) {
     ui.etat.innerHTML = '<span class="ok">Arrivé !</span>';
-    showResult('win', 'Parcours réussi', `${coups} coup(s) en ${temps.toFixed(1)} s`);
+    showResult('win', 'Bravo, drapeau trouvé !', `Ta bille a réussi en ${coups} coup(s). Un nouveau monde t’attend !`);
     return;
   }
   const tiltInfo = accelState.enabled ? ` · Inclinaison : ${accelState.status}` : '';
@@ -1575,6 +1616,33 @@ slopeEl.addEventListener('input', () => {
 const powerEl = document.getElementById('c');
 powerEl.addEventListener('input', () => { params.c = parseFloat(powerEl.value); applyParams(true); });
 powerEl.addEventListener('change', () => { if (!won) { coups++; refreshStatus(); } });
+
+const worlds = {
+  meadow: { type:'julia', colormap:'minigolf', a:-0.7, b:0.27, c:2 },
+  ice: { type:'tricorn', colormap:'glacier', a:-0.35, b:0.55, c:2.4 },
+  lava: { type:'burningShip', colormap:'magma', a:-0.8, b:-0.18, c:2 },
+  rainbow: { type:'phoenix', colormap:'fractal', a:0.35, b:0.65, c:3 }
+};
+document.getElementById('worldPreset').addEventListener('change', e => {
+  Object.assign(params, worlds[e.target.value]);
+  ui.fractal.value=params.type;
+  ui.colormap.value=params.colormap;
+  powerEl.value=params.c;
+  applyParams();
+  if (!won) { coups++; refreshStatus(); }
+});
+const hillLevel=document.getElementById('hillLevel');
+hillLevel.addEventListener('change', () => {
+  ui.exag.value=hillLevel.value;
+  ui.exag.dispatchEvent(new Event('input'));
+  ui.exag.dispatchEvent(new Event('change'));
+});
+ui.exag.addEventListener('input', () => {
+  hillLevel.selectedIndex=[...hillLevel.options].findIndex(o => Number(o.value) === Number(ui.exag.value));
+});
+document.getElementById('intro-close').addEventListener('click', () => {
+  document.getElementById('intro').style.display='none';
+});
 
 function resetGame() {
   // Rejouer conserve la fractale et tous les réglages du parcours.
