@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Minigolf fractal</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#0b0d14">
+<meta name="claude:search" content="Prototype de relief en voxels avec pad 2D pour (cx, cy), GPS normalisé pour (cx, cy), plusieurs fractales, colormaps, résolution de grille ajustable, exagération d'altitude, panneau rendu repliable, skybox, ombres portées, tone mapping ACES et contrôle par accéléromètre.">
+<style>
+  :root { --bg:#0b0d14; --fg:#e8e9f0; --acc:#7dd3fc; --gold:#fbbf24; --panel:rgba(20,24,38,.88); }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family: system-ui, -apple-system, sans-serif; overflow:hidden; }
+  body { display:flex; flex-direction:column; }
+  #viewer { position:relative; flex:1 1 auto; min-height:0; overflow:hidden; }
+  #viewer canvas { display:block; position:absolute; inset:0; width:100%; height:100%; }
+
+  #render-panel { position:absolute; z-index:2; top:12px; right:12px; width:min(270px, calc(100vw - 24px));
+    background:var(--panel); border:1px solid rgba(125,211,252,.18); border-radius:12px;
+    backdrop-filter:blur(8px); overflow:hidden; box-shadow:0 8px 24px rgba(0,0,0,.45); }
+  #render-toggle { width:100%; display:flex; align-items:center; justify-content:space-between; gap:8px;
+    background:#192136; color:var(--fg); border:none; border-radius:0; padding:9px 12px;
+    font-size:13px; font-weight:600; cursor:pointer; }
+  #render-toggle:hover { background:#202b46; }
+  #render-toggle .chev { color:var(--acc); font-family:ui-monospace, monospace; transition:transform .18s ease; }
+  #render-panel.collapsed #render-toggle .chev { transform:rotate(-90deg); }
+  #render-body { padding:4px 12px 12px; display:block; }
+  #render-panel.collapsed #render-body { display:none; }
+
+  #panel { position:relative; flex:0 0 auto; width:100%; max-height:48vh; overflow-y:auto; box-sizing:border-box;
+    padding: 12px 14px calc(env(safe-area-inset-bottom,0px) + 12px); background:var(--panel);
+    border-top-left-radius:14px; border-top-right-radius:14px; backdrop-filter:blur(6px); }
+  h1 { font-size:17px; margin:0 0 6px; }
+  .formula { font-family: ui-monospace, monospace; font-size:12px; color:var(--acc); margin-bottom:10px; }
+  label { display:block; font-size:13px; margin-top:8px; }
+  label:first-child { margin-top:4px; }
+  label span { color:var(--gold); font-family: ui-monospace, monospace; float:right; }
+  select { width:100%; margin-top:4px; background:#1f2740; color:var(--fg); border:1px solid #33405f;
+    border-radius:8px; padding:7px 9px; font-size:13px; }
+  input[type=range] { width:100%; margin-top:4px; }
+
+  .pad-row { display:flex; align-items:center; gap:12px; margin-top:10px; }
+  #pad2d { width:148px; height:148px; flex:0 0 auto; border-radius:10px;
+    background:#111729; border:1px solid #33405f; touch-action:none; cursor:crosshair; }
+  .pad-meta { flex:1 1 auto; min-width:0; font-size:13px; display:flex; flex-direction:column; gap:6px; }
+  .pad-meta b { color:var(--gold); font-family:ui-monospace, monospace; }
+  .gps-info { font-size:11px; color:var(--acc); font-family:ui-monospace, monospace; line-height:1.35; }
+
+  .stats { margin-top:10px; font-size:13px; }
+  #etat { margin-top:6px; font-size:13px; font-weight:600; }
+  .ok { color:#4ade80; }
+  .row { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  button { background:#1f2740; color:var(--fg); border:1px solid #33405f; border-radius:8px;
+    padding:8px 10px; font-size:13px; cursor:pointer; }
+  button:active { background:#2c3857; }
+  button.active { border-color:var(--acc); background:#18334d; color:var(--acc); }
+  #hint { position:absolute; z-index:1; left:12px; bottom:12px;
+    font-size:12px; opacity:.7; pointer-events:none; }
+  #msg { position:fixed; left:50%; top:22%; transform:translateX(-50%); font-size:22px; font-weight:700;
+    color:var(--gold); text-shadow:0 2px 12px #000; pointer-events:none; display:none; text-align:center; }
+  /* Sur bureau, les commandes occupent une colonne à droite. */
+  @media (min-width: 861px) {
+    body { flex-direction:row; }
+    #viewer { flex:1 1 0; min-width:0; }
+    #panel { flex:0 0 min(380px, 38vw); width:min(380px, 38vw); max-height:none; height:100%; box-sizing:border-box;
+      border-top-left-radius:14px; border-bottom-left-radius:14px; border-top-right-radius:0;
+      border-left:1px solid rgba(125,211,252,.18); }
+    #panel #render-panel { position:static; width:100%; margin-top:12px; box-sizing:border-box; }
+    h1 { font-size:15px; margin-bottom:4px; }
+    .formula { margin-bottom:6px; }
+    label { margin-top:6px; }
+    .stats { margin-top:6px; }
+    .row { margin-top:8px; }
+  }
+  #intro { position:fixed; inset:0; z-index:10; display:flex; align-items:center; justify-content:center;
+    padding:16px; box-sizing:border-box; background:rgba(11,13,20,.82); }
+  .intro-card { max-width:420px; max-height:90vh; overflow-y:auto; background:var(--panel);
+    border:1px solid rgba(125,211,252,.18); border-radius:14px; padding:20px;
+    box-shadow:0 8px 32px rgba(0,0,0,.5); }
+  .intro-card h2 { margin:0 0 10px; font-size:20px; color:var(--gold); }
+  .intro-card p { margin:0 0 10px; font-size:14px; line-height:1.45; }
+  .intro-card button { margin-top:6px; padding:10px 18px; font-size:15px; font-weight:600; }
+</style>
+</head>
+<body>
+<div id="viewer">
+  <div id="hint">Glisser : tourner · Molette ou pincement : zoom · Envoie la bille dans le trou</div>
+  <aside id="render-panel" class="collapsed" aria-label="Contrôles de rendu">
+    <button id="render-toggle" type="button" aria-expanded="false" aria-controls="render-body">
+      <span>Rendu &amp; grille</span>
+      <span class="chev">▾</span>
+    </button>
+    <div id="render-body">
+      <label>Résolution grille <span id="vres">128×128</span><input type="range" id="res" min="64" max="256" step="16" value="128"></label>
+      <label for="colormap">Colormap
+        <select id="colormap">
+          <option value="relief">Relief (naturel)</option>
+          <option value="turbo">Turbo</option>
+          <option value="viridis">Viridis</option>
+          <option value="magma">Magma</option>
+          <option value="glacier">Glacier</option>
+          <option value="fractal">Fractale (arc-en-ciel)</option>
+          <option value="minigolf">Minigolf (gazon)</option>
+          <option value="slope">Inclinaison (pente)</option>
+        </select>
+      </label>
+      <label>Exagération altitude <span id="vexag">1.00×</span><input type="range" id="exag" min="1" max="10" step="0.25" value="1"></label>
+      <label><input type="checkbox" id="normalize" checked> Altitude normalisée (min → max)</label>
+    </div>
+  </aside>
+</div>
+<div id="panel">
+  <h1>Minigolf fractal</h1>
+  <div class="formula" id="formula">z ← z<sup>p</sup> + (cx + i·cy), z₀ = case (x,z)<br>hauteur du sol = 12 · f (f = temps d'évasion lissé)</div>
+  <label for="fractal">Fractale
+    <select id="fractal">
+      <option value="julia">Julia multipuissance</option>
+      <option value="burningShip">Burning Ship</option>
+      <option value="tricorn">Tricorn (Mandelbar)</option>
+      <option value="newton">Newton (z^p - 1)</option>
+      <option value="orbitTrap">Orbit Trap (cercle)</option>
+      <option value="mandelbrot">Mandelbrot (multipuissance)</option>
+      <option value="celtic">Celtic (Mandelbrot replié)</option>
+      <option value="phoenix">Phoenix</option>
+      <option value="nova">Nova (Newton + c)</option>
+    </select>
+  </label>
+
+  <div class="pad-row">
+    <canvas id="pad2d" width="148" height="148" aria-label="Pad 2D pour cx et cy"></canvas>
+    <div class="pad-meta">
+      <div>cx : <b id="va">-0.70</b></div>
+      <div>cy : <b id="vb">0.27</b></div>
+      <div class="row" style="margin-top:0;">
+        <button id="pad-center" type="button">Centrer (0, 0)</button>
+        <button id="gps-btn" type="button">GPS → (cx, cy)</button>
+      </div>
+      <div id="gps-status" class="gps-info">GPS : inactif</div>
+    </div>
+  </div>
+
+  <label>puissance <span id="vc">2.00</span><input type="range" id="c" min="2" max="10" step="0.05" value="2"></label>
+  <label>itérations <span id="vit">100</span><input type="range" id="iter" min="20" max="300" step="10" value="100"></label>
+  <label>rayon de lissage du relief <span id="vd">3</span> voxels<input type="range" id="d" min="1" max="20" step="1" value="3"></label>
+  <div class="stats">Coups : <b id="coups">0</b> · Temps : <b id="temps">0.0</b> s</div>
+  <div id="etat"></div>
+  <div class="row">
+    <button id="accel" type="button">Accéléromètre : auto</button>
+    <button id="over" type="button">Vue d'ensemble (M)</button>
+    <button id="reset" type="button">Recommencer (R)</button>
+  </div>
+</div>
+<div id="msg"></div>
+<div id="intro">
+  <div class="intro-card">
+    <h2>Minigolf fractal</h2>
+    <p>Le sol est un relief en voxels, calculé par une fractale : la hauteur de chaque case vient de la valeur de la fonction en ce point.</p>
+    <p>Ta bille roule sur ce green fractal, guidée par la pente, et doit atteindre le drapeau du trou en le moins de coups possible. Change les paramètres pour modeler le terrain et créer le chemin.</p>
+    <p>Glisse sur la scène pour tourner, molette ou pincement pour zoomer. Chaque changement de paramètre compte comme un coup.</p>
+    <button id="intro-close" type="button">Jouer</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// Conserver le panneau de rendu sur la scène en vue mobile.
+const desktopLayout = matchMedia('(min-width: 861px)');
+const renderPanel = document.getElementById('render-panel');
+const viewerElement = document.getElementById('viewer');
+const controlsPanel = document.getElementById('panel');
+function placeRenderControls() {
+  if (desktopLayout.matches) controlsPanel.appendChild(renderPanel);
+  else viewerElement.appendChild(renderPanel);
+}
+placeRenderControls();
+desktopLayout.addEventListener('change', placeRenderControls);
+const DEFAULT = { type: 'julia', colormap: 'minigolf', res: 128, exag: 1, a: -0.7, b: 0.27, c: 2 };
+const params = { ...DEFAULT };
+let MAX_IT = 100;
+const TERRAIN_SCALE = 12;
+const BOWL_DEPTH = 0, BOWL_RADIUS = 4;
+const BOTTOM = -140;
+const ANIM = 0.08;
+const G = 32, TILT_FORCE = 35, FRIC = 0.995, DT = 1 / 60, RAD = 1.2;
+
+let N = params.res;
+let WORLD_HALF = (N - 1) / 2;
+let NC = N + 1;
+let START = [N / 2, N / 2];
+let GOAL = [N - 5, N - 5];
+
+let fvals, fcur, heights, disp, corner;
+let terrainAnimating = true, cornerColors;
+let bx = 0, bz = 0, vx = 0, vz = 0;
+let slopeDist = 3;   // distance, en voxels, des points pris pour calculer la pente
+// Positions des drapeaux, en fraction du demi-côté de la grille
+const FLAG_SPOTS = [[0.62, 0.6]];
+const FLAG_RADIUS = 1.2;
+let coups = 0, temps = 0, won = false, overview = false;
+
+const accelState = {
+  enabled: false,
+  available: 'DeviceMotionEvent' in window || 'DeviceOrientationEvent' in window,
+  status: 'inactif',
+  tiltX: 0,
+  tiltZ: 0,
+  smoothX: 0,
+  smoothZ: 0,
+  zeroX: 0,
+  zeroZ: 0,
+  calibrated: false,
+  lastEvent: 0,
+};
+
+const gpsState = {
+  watchId: null,
+  tracking: false,
+  lastCoords: null,
+  status: 'GPS : inactif',
+};
+
+let idx = (i, j) => j * N + i;
+let cidx = (k, m) => m * NC + k;
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+let worldOf = i => i - WORLD_HALF;
+let cornerX = k => k - WORLD_HALF - 0.5;
+
+// Normalisation GPS -> [-1.5, 1.5] via projection trigonométrique bornée
+// (évite l'écrasement des coordonnées brutes et garde des fractales variées).
+function gpsToComplex(lat, lon) {
+  const latRad = (lat * Math.PI) / 180;
+  const lonRad = (lon * Math.PI) / 180;
+  const cx = clamp(Math.cos(latRad) * Math.sin(lonRad * 2) * 1.35, -1.5, 1.5);
+  const cy = clamp(Math.sin(latRad * 2) * 0.95, -1.5, 1.5);
+  return {
+    a: +cx.toFixed(2),
+    b: +cy.toFixed(2),
+  };
+}
+
+const FORMULAS = {
+  julia: 'z ← z<sup>p</sup> + (cx + i·cy), z₀ = case (x,z)<br>hauteur du sol = 12 · f (f = temps d\'évasion lissé)',
+  burningShip: 'z ← (|Re(z)| + i|Im(z)|)<sup>p</sup> + (cx + i·cy)<br>relief en crêtes acérées et canyons',
+  tricorn: 'z ← z̄<sup>p</sup> + (cx + i·cy)<br>symétrie conjuguée (Mandelbar)',
+  newton: 'z ← z − (z<sup>p</sup> − 1) / (p·z<sup>p−1</sup>)<br>bassins de convergence vers les racines',
+  mandelbrot: 'z ← z<sup>p</sup> + c, z₀ = 0, c = position de la case<br>cx et cy sont ignorés, seule la puissance compte',
+  celtic: 'z ← |Re(z<sup>p</sup>)| + i·Im(z<sup>p</sup>) + c, c = position<br>repli de la partie réelle, formes en ailes',
+  phoenix: 'z(n+1) = z(n)<sup>p</sup> + c + a·z(n−1), a = cx / 2<br>itération à deux termes, motifs en spirales',
+  nova: 'z ← z − (z<sup>p</sup> − 1)/(p·z<sup>p−1</sup>) + 0.2·c<br>Newton avec constante, bords très découpés',
+  orbitTrap: 'min | |z| − r₀ | avec r₀ = 0.75 + 0.2·cx<br>tranchées sculpturales par piège d\'orbite'
+};
+
+const COLORMAPS = {
+  relief: [
+    [0.00, 0x091930], [0.14, 0x16426e], [0.28, 0x1f7a8c], [0.40, 0x2f9e73],
+    [0.54, 0x8fb347], [0.68, 0xdcb95c], [0.80, 0xa8643e], [0.91, 0x6c5e68], [1.00, 0xc8d2de]
+  ],
+  turbo: [
+    [0.00, 0x30123b], [0.18, 0x4662d7], [0.36, 0x28bceb], [0.54, 0x72f179],
+    [0.72, 0xdbe237], [0.88, 0xf16d20], [1.00, 0x7a0403]
+  ],
+  viridis: [
+    [0.00, 0x440154], [0.25, 0x3b528b], [0.50, 0x21918c], [0.75, 0x5ec962], [1.00, 0xfde725]
+  ],
+  magma: [
+    [0.00, 0x000004], [0.25, 0x3b0f70], [0.50, 0x8c2981], [0.75, 0xde4968], [1.00, 0xfcfdbf]
+  ],
+  glacier: [
+    [0.00, 0x061224], [0.25, 0x0e3a63], [0.55, 0x1f7ea8], [0.80, 0x7ad3e8], [1.00, 0xd8eef7]
+  ],
+  fractal: [
+    [0.00, 0x1a0033], [0.15, 0x4b0082], [0.30, 0x0047ab], [0.45, 0x00c8ff],
+    [0.60, 0x39ff88], [0.75, 0xffd400], [0.88, 0xff2e63], [1.00, 0xffffff]
+  ],
+  minigolf: [
+    [0.00, 0x0f3d1a], [0.35, 0x1f7a32], [0.65, 0x4fae45], [1.00, 0xb8e68a]
+  ],
+  slope: [
+    [0.00, 0x1e3a8a], [0.35, 0x22c55e], [0.65, 0xfacc15], [1.00, 0xdc2626]
+  ]
+};
+let activeStops = COLORMAPS.relief.map(([p, c]) => [p, new THREE.Color(c)]);
+
+function setColormap(name) {
+  colorMode = name === 'slope' ? 'slope' : 'altitude';
+  const stops = COLORMAPS[name] || COLORMAPS.relief;
+  activeStops = stops.map(([p, c]) => [p, new THREE.Color(c)]);
+}
+
+function juliaValue(re, im, cr, ci, p) {
+  let zr = re, zi = im, k = 0;
+  while (k < MAX_IT && zr * zr + zi * zi < 4) {
+    const r = Math.hypot(zr, zi), th = Math.atan2(zi, zr);
+    const rp = Math.pow(r, p);
+    zr = rp * Math.cos(p * th) + cr;
+    zi = rp * Math.sin(p * th) + ci;
+    k++;
+  }
+  if (k >= MAX_IT) return 1;
+  const r = Math.sqrt(zr * zr + zi * zi);
+  const mu = k + 1 - Math.log(Math.log(r)) / Math.log(p);
+  return clamp(mu / MAX_IT, 0, 1);
+}
+
+function burningShipValue(re, im, cr, ci, p) {
+  let zr = re, zi = im, k = 0;
+  while (k < MAX_IT && zr * zr + zi * zi < 4) {
+    const ax = Math.abs(zr), ay = Math.abs(zi);
+    const r = Math.hypot(ax, ay), th = Math.atan2(ay, ax);
+    const rp = Math.pow(r, p);
+    zr = rp * Math.cos(p * th) + cr;
+    zi = rp * Math.sin(p * th) + ci;
+    k++;
+  }
+  if (k >= MAX_IT) return 1;
+  const r = Math.sqrt(zr * zr + zi * zi);
+  const mu = k + 1 - Math.log(Math.log(r)) / Math.log(p);
+  return clamp(mu / MAX_IT, 0, 1);
+}
+
+function tricornValue(re, im, cr, ci, p) {
+  let zr = re, zi = im, k = 0;
+  while (k < MAX_IT && zr * zr + zi * zi < 4) {
+    const r = Math.hypot(zr, zi), th = -Math.atan2(zi, zr);
+    const rp = Math.pow(r, p);
+    zr = rp * Math.cos(p * th) + cr;
+    zi = rp * Math.sin(p * th) + ci;
+    k++;
+  }
+  if (k >= MAX_IT) return 1;
+  const r = Math.sqrt(zr * zr + zi * zi);
+  const mu = k + 1 - Math.log(Math.log(r)) / Math.log(p);
+  return clamp(mu / MAX_IT, 0, 1);
+}
+
+function newtonValue(re, im, cr, ci, p) {
+  const deg = Math.max(2, Math.round(p));
+  let zr = re + cr * 0.25, zi = im + ci * 0.25;
+  let k = 0;
+  const eps = 1e-4;
+  while (k < MAX_IT) {
+    const r = Math.hypot(zr, zi);
+    if (r < 1e-6) break;
+    const th = Math.atan2(zi, zr);
+    const rp = Math.pow(r, deg);
+    const fr = rp * Math.cos(deg * th) - 1;
+    const fi = rp * Math.sin(deg * th);
+    const rp1 = Math.pow(r, deg - 1);
+    const dr = deg * rp1 * Math.cos((deg - 1) * th);
+    const di = deg * rp1 * Math.sin((deg - 1) * th);
+    const denom = dr * dr + di * di;
+    if (denom < 1e-9) break;
+    const nr = zr - (fr * dr + fi * di) / denom;
+    const ni = zi - (fi * dr - fr * di) / denom;
+    const step = Math.hypot(nr - zr, ni - zi);
+    zr = nr; zi = ni;
+    k++;
+    if (step < eps) break;
+  }
+  const angle = (Math.atan2(zi, zr) + Math.PI) / (2 * Math.PI);
+  const conv = 1 - k / MAX_IT;
+  return clamp(conv * 0.75 + angle * 0.25, 0, 1);
+}
+
+function orbitTrapValue(re, im, cr, ci, p) {
+  let zr = re, zi = im, k = 0;
+  const ringRadius = clamp(0.75 + cr * 0.25, 0.2, 1.5);
+  let minDist = Infinity;
+  while (k < MAX_IT && zr * zr + zi * zi < 16) {
+    const r = Math.hypot(zr, zi), th = Math.atan2(zi, zr);
+    const dRing = Math.abs(r - ringRadius);
+    if (dRing < minDist) minDist = dRing;
+    const rp = Math.pow(r, p);
+    zr = rp * Math.cos(p * th) + cr;
+    zi = rp * Math.sin(p * th) + ci;
+    k++;
+  }
+  return clamp(1 - Math.min(minDist, 1.2) / 1.2, 0, 1);
+}
+
+// Itération générique z <- z^p + k, avec option celtic (partie réelle repliée en valeur absolue)
+function iterateValue(zr, zi, kr, ki, p, celtic) {
+  let k = 0;
+  while (k < MAX_IT && zr * zr + zi * zi < 4) {
+    const r = Math.hypot(zr, zi), th = Math.atan2(zi, zr);
+    const rp = Math.pow(r, p);
+    let wr = rp * Math.cos(p * th), wi = rp * Math.sin(p * th);
+    if (celtic) wr = Math.abs(wr);
+    zr = wr + kr;
+    zi = wi + ki;
+    k++;
+  }
+  if (k >= MAX_IT) return 1;
+  const r = Math.sqrt(zr * zr + zi * zi);
+  const mu = k + 1 - Math.log(Math.log(r)) / Math.log(p);
+  return clamp(mu / MAX_IT, 0, 1);
+}
+
+// Mandelbrot multipuissance : z0 = 0, c = position du pixel
+function mandelbrotValue(re, im, cr, ci, p) {
+  return iterateValue(0, 0, re, im, p, false);
+}
+
+// Celtic : Mandelbrot dont la partie réelle est repliée en valeur absolue
+function celticValue(re, im, cr, ci, p) {
+  return iterateValue(0, 0, re, im, p, true);
+}
+
+// Phoenix : z(n+1) = z(n)^p + c + a·z(n-1), avec a piloté par cx
+function phoenixValue(re, im, cr, ci, p) {
+  const a = clamp(cr * 0.5, -0.75, 0.75);
+  let zr = 0, zi = 0, pr = 0, pi = 0, k = 0;
+  while (k < MAX_IT && zr * zr + zi * zi < 4) {
+    const r = Math.hypot(zr, zi), th = Math.atan2(zi, zr);
+    const rp = Math.pow(r, p);
+    const nr = rp * Math.cos(p * th) + re + a * pr;
+    const ni = rp * Math.sin(p * th) + im + a * pi;
+    pr = zr; pi = zi;
+    zr = nr; zi = ni;
+    k++;
+  }
+  if (k >= MAX_IT) return 1;
+  const r = Math.sqrt(zr * zr + zi * zi);
+  const mu = k + 1 - Math.log(Math.log(r)) / Math.log(p);
+  return clamp(mu / MAX_IT, 0, 1);
+}
+
+// Nova : itération de Newton avec une petite constante c = position du pixel
+function novaValue(re, im, cr, ci, p) {
+  const deg = Math.max(2, Math.round(p));
+  const kr = cr * 0.2, ki = ci * 0.2;
+  let zr = re, zi = im, k = 0;
+  while (k < MAX_IT) {
+    const r = Math.hypot(zr, zi);
+    if (r < 1e-6 || r > 1e3) break;
+    const th = Math.atan2(zi, zr);
+    const rp = Math.pow(r, deg), rp1 = Math.pow(r, deg - 1);
+    const fr = rp * Math.cos(deg * th) - 1, fi = rp * Math.sin(deg * th);
+    const dr = deg * rp1 * Math.cos((deg - 1) * th), di = deg * rp1 * Math.sin((deg - 1) * th);
+    const denom = dr * dr + di * di;
+    if (denom < 1e-9) break;
+    const nr = zr - (fr * dr + fi * di) / denom + kr;
+    const ni = zi - (fi * dr - fr * di) / denom + ki;
+    const step = Math.hypot(nr - zr, ni - zi);
+    zr = nr; zi = ni;
+    k++;
+    if (step < 1e-4) break;
+  }
+  return clamp(k / MAX_IT, 0, 1);
+}
+
+function fractalValue(re, im, cr, ci, p) {
+  switch (params.type) {
+    case 'burningShip': return burningShipValue(re, im, cr, ci, p);
+    case 'tricorn':     return tricornValue(re, im, cr, ci, p);
+    case 'newton':      return newtonValue(re, im, cr, ci, p);
+    case 'orbitTrap':   return orbitTrapValue(re, im, cr, ci, p);
+    case 'mandelbrot':  return mandelbrotValue(re, im, cr, ci, p);
+    case 'celtic':      return celticValue(re, im, cr, ci, p);
+    case 'phoenix':     return phoenixValue(re, im, cr, ci, p);
+    case 'nova':        return novaValue(re, im, cr, ci, p);
+    default:            return juliaValue(re, im, cr, ci, p);
+  }
+}
+
+let targetTimer = 0;
+function scheduleTargets() {
+  clearTimeout(targetTimer);
+  targetTimer = setTimeout(computeTargets, 90);
+}
+function computeTargets() {
+  clearTimeout(targetTimer);
+  targetTimer = 0;
+  terrainAnimating = true;
+  const { a, b, c, exag } = params;
+  const gx = worldOf(GOAL[0]), gz = worldOf(GOAL[1]);
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const x = (i / (N - 1)) * 2 - 1;
+      const z = (j / (N - 1)) * 2 - 1;
+      const f = fractalValue(x * 1.6, z * 1.6, a, b, c);
+      const k = idx(i, j);
+      fvals[k] = f;
+      let h = TERRAIN_SCALE * exag * f;
+      if (BOWL_DEPTH > 0) {
+        const d = Math.hypot(worldOf(i) - gx, worldOf(j) - gz);
+        if (d < BOWL_RADIUS) h -= BOWL_DEPTH * exag * Math.pow(1 - d / BOWL_RADIUS, 2);
+      }
+      heights[k] = h;
+    }
+  }
+  // Le rayon lisse le relief ; la physique de la bille n'en dépend pas
+  heights.set(blurHeights(heights, slopeDist));
+}
+
+// Moyenne glissante séparée sur un voisinage de rayon R (en voxels)
+function blurHeights(src, R) {
+  const r = Math.round(R);
+  if (r <= 0) return src;
+  const tmp = new Float32Array(N * N), out = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) {
+    let sum = 0;
+    for (let i = 0; i <= Math.min(r, N - 1); i++) sum += src[j * N + i];
+    for (let i = 0; i < N; i++) {
+      tmp[j * N + i] = sum / (Math.min(N - 1, i + r) - Math.max(0, i - r) + 1);
+      if (i - r >= 0) sum -= src[j * N + i - r];
+      if (i + r + 1 < N) sum += src[j * N + i + r + 1];
+    }
+  }
+  for (let i = 0; i < N; i++) {
+    let sum = 0;
+    for (let j = 0; j <= Math.min(r, N - 1); j++) sum += tmp[j * N + i];
+    for (let j = 0; j < N; j++) {
+      out[j * N + i] = sum / (Math.min(N - 1, j + r) - Math.max(0, j - r) + 1);
+      if (j - r >= 0) sum -= tmp[(j - r) * N + i];
+      if (j + r + 1 < N) sum += tmp[(j + r + 1) * N + i];
+    }
+  }
+  return out;
+}
+
+function computeCorners() {
+  for (let m = 0; m < NC; m++) {
+    for (let k = 0; k < NC; k++) {
+      let s = 0, c = 0;
+      for (const di of [-1, 0]) for (const dj of [-1, 0]) {
+        const i = k + di, j = m + dj;
+        if (i >= 0 && j >= 0 && i < N && j < N) { s += disp[idx(i, j)]; c++; }
+      }
+      corner[cidx(k, m)] = c ? s / c : 0;
+    }
+  }
+}
+
+function groundAt(x, z) {
+  const kx = clamp(x + WORLD_HALF + 0.5, 0, N), kz = clamp(z + WORLD_HALF + 0.5, 0, N);
+  const k0 = Math.min(Math.floor(kx), N - 1), m0 = Math.min(Math.floor(kz), N - 1);
+  const fx = kx - k0, fz = kz - m0;
+  const h00 = corner[cidx(k0, m0)], h10 = corner[cidx(k0 + 1, m0)];
+  const h01 = corner[cidx(k0, m0 + 1)], h11 = corner[cidx(k0 + 1, m0 + 1)];
+  return (h00 * (1 - fx) + h10 * fx) * (1 - fz) + (h01 * (1 - fx) + h11 * fx) * fz;
+}
+
+function gradientAt(x, z) {
+  const e = 0.5;
+  return [
+    (groundAt(x + e, z) - groundAt(x - e, z)) / (2 * e),
+    (groundAt(x, z + e) - groundAt(x, z - e)) / (2 * e),
+  ];
+}
+
+function getScreenAngle() {
+  if (screen.orientation && typeof screen.orientation.angle === 'number') {
+    return screen.orientation.angle;
+  }
+  return typeof window.orientation === 'number' ? window.orientation : 0;
+}
+
+function applyTiltVector(rawX, rawZ) {
+  const angle = ((getScreenAngle() % 360) + 360) % 360;
+  let sx = rawX, sz = rawZ;
+  if (angle === 90) { sx = -rawZ; sz = rawX; }
+  else if (angle === 180) { sx = -rawX; sz = -rawZ; }
+  else if (angle === 270) { sx = rawZ; sz = -rawX; }
+
+  if (!accelState.calibrated) {
+    accelState.zeroX = sx;
+    accelState.zeroZ = sz;
+    accelState.calibrated = true;
+  }
+  const dx = sx - accelState.zeroX;
+  const dz = sz - accelState.zeroZ;
+  const deadzone = 0.35;
+  accelState.tiltX = Math.abs(dx) > deadzone ? clamp(dx / 9.81, -1, 1) : 0;
+  accelState.tiltZ = Math.abs(dz) > deadzone ? clamp(dz / 9.81, -1, 1) : 0;
+  accelState.lastEvent = performance.now();
+}
+
+function handleDeviceMotion(e) {
+  const g = e.accelerationIncludingGravity;
+  if (!g || g.x == null || g.y == null) return;
+  applyTiltVector(g.x, -g.y);
+  if (accelState.status !== 'actif') {
+    accelState.status = 'actif';
+    updateAccelButton();
+  }
+}
+
+function handleDeviceOrientation(e) {
+  if (performance.now() - accelState.lastEvent < 250) return;
+  if (e.beta == null || e.gamma == null) return;
+  const gx = clamp(e.gamma / 45, -1, 1) * 9.81;
+  const gz = clamp(e.beta / 45, -1, 1) * 9.81;
+  applyTiltVector(gx, gz);
+  if (accelState.status !== 'actif') {
+    accelState.status = 'actif (orientation)';
+    updateAccelButton();
+  }
+}
+
+async function enableAccelerometer() {
+  if (!accelState.available) {
+    accelState.status = 'indisponible';
+    updateAccelButton();
+    return;
+  }
+  try {
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      const res = await DeviceMotionEvent.requestPermission();
+      if (res !== 'granted') {
+        accelState.status = 'refusé';
+        updateAccelButton();
+        return;
+      }
+    }
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      await DeviceOrientationEvent.requestPermission().catch(() => null);
+    }
+    window.removeEventListener('devicemotion', handleDeviceMotion);
+    window.removeEventListener('deviceorientation', handleDeviceOrientation);
+    window.addEventListener('devicemotion', handleDeviceMotion, { passive: true });
+    window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
+    accelState.calibrated = false;
+    accelState.enabled = true;
+    accelState.status = 'en attente';
+  } catch (_) {
+    accelState.status = 'erreur';
+  }
+  updateAccelButton();
+}
+
+function disableAccelerometer() {
+  window.removeEventListener('devicemotion', handleDeviceMotion);
+  window.removeEventListener('deviceorientation', handleDeviceOrientation);
+  accelState.enabled = false;
+  accelState.tiltX = 0;
+  accelState.tiltZ = 0;
+  accelState.smoothX = 0;
+  accelState.smoothZ = 0;
+  accelState.status = 'inactif';
+  updateAccelButton();
+}
+
+function stepBall() {
+  const [gx, gz] = gradientAt(bx, bz);
+  let ax = -gx * G;
+  let az = -gz * G;
+
+  if (accelState.enabled && performance.now() - accelState.lastEvent < 1500) {
+    accelState.smoothX += (accelState.tiltX - accelState.smoothX) * 0.2;
+    accelState.smoothZ += (accelState.tiltZ - accelState.smoothZ) * 0.2;
+    ax += accelState.smoothX * TILT_FORCE;
+    az += accelState.smoothZ * TILT_FORCE;
+  }
+
+  vx = (vx + ax * DT) * FRIC;
+  vz = (vz + az * DT) * FRIC;
+  bx += vx * DT;
+  bz += vz * DT;
+  if (!fell && (bx < -WORLD_HALF || bx > WORLD_HALF || bz < -WORLD_HALF || bz > WORLD_HALF)) {
+    fell = true;
+    fallY = groundAt(clamp(bx, -WORLD_HALF, WORLD_HALF), clamp(bz, -WORLD_HALF, WORLD_HALF)) + RAD;
+    fallV = 0;
+  }
+
+
+
+}
+
+function stepVoxels(elapsed = 1 / 60) {
+  if (!terrainAnimating) return false;
+  const blend = 1 - Math.pow(1 - ANIM, Math.min(elapsed, 0.1) / DT);
+  let moved = false;
+  for (let k = 0; k < N * N; k++) {
+    const dh = heights[k] - disp[k], df = fvals[k] - fcur[k];
+    if (Math.abs(dh) < 0.001 && Math.abs(df) < 0.0001) {
+      disp[k] = heights[k]; fcur[k] = fvals[k];
+    } else {
+      moved = true;
+      disp[k] += dh * blend;
+      fcur[k] += df * blend;
+    }
+  }
+  terrainAnimating = moved;
+  return moved;
+}
+
+// ---------- Rendu Three.js ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1 : 1.25));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.82;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Les ombres ne sont recalculées que quand le relief ou la bille bougent
+renderer.shadowMap.autoUpdate = false;
+document.getElementById('viewer').prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0d14);
+scene.fog = new THREE.FogExp2(0x111729, 0.0042);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1200);
+
+const sunDir = new THREE.Vector3(55, 85, 35).normalize();
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: {
+    uSunDir: { value: sunDir },
+    uZenith: { value: new THREE.Color(0x050811) },
+    uMidSky: { value: new THREE.Color(0x101c36) },
+    uHorizon: { value: new THREE.Color(0x283a5c) },
+    uSunColor: { value: new THREE.Color(0xffdfa8) },
+  },
+  vertexShader: `
+    varying vec3 vWorldDir;
+    void main() {
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWorldDir = normalize(position);
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 uSunDir;
+    uniform vec3 uZenith;
+    uniform vec3 uMidSky;
+    uniform vec3 uHorizon;
+    uniform vec3 uSunColor;
+    varying vec3 vWorldDir;
+
+    float hash(vec3 p) {
+      p = fract(p * 0.3183099 + 0.1);
+      p *= 17.0;
+      return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+    }
+
+    void main() {
+      vec3 dir = normalize(vWorldDir);
+      float h = clamp(dir.y, 0.0, 1.0);
+      vec3 col = mix(uHorizon, uMidSky, smoothstep(0.0, 0.35, h));
+      col = mix(col, uZenith, smoothstep(0.30, 0.95, h));
+
+      float sunAmt = max(dot(dir, uSunDir), 0.0);
+      col += uSunColor * pow(sunAmt, 12.0) * 0.16;
+      col += uSunColor * smoothstep(0.9985, 0.9997, sunAmt) * 1.4;
+
+      vec3 starCell = floor(dir * 260.0);
+      float starRnd = hash(starCell);
+      float starMask = step(0.9965, starRnd) * smoothstep(0.18, 0.75, dir.y);
+      col += vec3(0.75, 0.85, 1.0) * starMask * 0.65;
+
+      if (dir.y < 0.0) {
+        col = mix(uHorizon * 0.65, uZenith * 0.5, clamp(-dir.y * 2.5, 0.0, 1.0));
+      }
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(700, 32, 24), skyMat);
+scene.add(skyMesh);
+
+scene.add(new THREE.HemisphereLight(0x8bb4e8, 0x111522, 0.28));
+
+const sun = new THREE.DirectionalLight(0xffe9c2, 1.15);
+sun.position.set(55, 85, 35);
+sun.castShadow = true;
+const shadowSize = matchMedia('(pointer: coarse)').matches ? 512 : 1024;
+sun.shadow.mapSize.set(shadowSize, shadowSize);
+sun.shadow.camera.near = 10;
+sun.shadow.camera.far = 420;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.08;
+scene.add(sun);
+
+const terrainMat = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.86,
+  metalness: 0.03,
+  side: THREE.DoubleSide
+});
+let terrainGeo = null;
+let terrainMesh = null;
+let posArr, colArr;
+
+const baseMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(1, 1),
+  new THREE.MeshStandardMaterial({ color: 0x0b0e18, roughness: 1 })
+);
+baseMesh.rotation.x = -Math.PI / 2;
+baseMesh.position.y = BOTTOM;
+baseMesh.receiveShadow = true;
+scene.add(baseMesh);
+
+const goalMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.45, 0.45, 0.08, 24),
+  new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xfbbf24, emissiveIntensity: 0.65, roughness: 0.35, metalness: 0.75 })
+);
+goalMesh.castShadow = true;
+goalMesh.receiveShadow = true;
+scene.add(goalMesh);
+
+const ballMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(RAD, 24, 20),
+  new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe6e6e6, emissiveIntensity: 0.08, roughness: 0.3, metalness: 0.0 })
+);
+ballMesh.castShadow = true;
+ballMesh.receiveShadow = true;
+scene.add(ballMesh);
+
+const HMIN = -2, HMAX = 12;
+let normalizeAlt = true;
+let fell = false, fallY = 0, fallV = 0;   // bille tombée hors du terrain : game over
+let colorMode = 'altitude';   // 'altitude' ou 'slope' : la colormap pente ignore l'altitude
+let slopeMax = 1;             // pente maximale du relief courant, pour normaliser la colormap pente          // true : la colormap s'étire entre l'altitude min et max actuelles
+let altMin = -2, altMax = 12;
+const tmpColor = new THREE.Color();
+
+function terrainColor(hNorm, f, slope, out) {
+  const tHeight = clamp((hNorm - (normalizeAlt ? altMin : HMIN)) / ((normalizeAlt ? altMax - altMin : HMAX - HMIN) || 1), 0, 1);
+  const t = colorMode === 'slope' ? clamp(slope / slopeMax, 0, 1) : ((!normalizeAlt && hNorm < 0) ? 0 : clamp(tHeight * 0.72 + f * 0.28, 0, 1));
+  for (let s = 1; s < activeStops.length; s++) {
+    if (t <= activeStops[s][0]) {
+      const a = activeStops[s - 1], b = activeStops[s];
+      out.copy(a[1]).lerp(b[1], (t - a[0]) / (b[0] - a[0]));
+      break;
+    }
+  }
+  if (colorMode === 'slope') return out;
+  const slopeShade = clamp(1 - slope * 0.28, 0.62, 1.0);
+  out.multiplyScalar(slopeShade * 0.86);
+  return out;
+}
+
+function rebuildGrid(newRes, instant = false) {
+  N = newRes;
+  WORLD_HALF = (N - 1) / 2;
+  NC = N + 1;
+  START = [Math.floor(N / 2), Math.floor(N / 2)];
+  GOAL = [N - 5, N - 5];
+
+  fvals = new Float32Array(N * N);
+  fcur = new Float32Array(N * N);
+  heights = new Float32Array(N * N);
+  disp = new Float32Array(N * N);
+  corner = new Float32Array(NC * NC);
+  cornerColors = new Float32Array(NC * NC * 3);
+
+  const cells = N * N;
+  posArr = new Float32Array(cells * 4 * 3);
+  colArr = new Float32Array(cells * 4 * 3);
+  const idxArr = new Uint32Array(cells * 6);
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const c = idx(i, j), v = c * 4;
+      const x0 = cornerX(i), x1 = cornerX(i + 1), z0 = cornerX(j), z1 = cornerX(j + 1);
+      const xs = [x0, x1, x1, x0], zs = [z0, z0, z1, z1];
+      for (let q = 0; q < 4; q++) {
+        posArr[(v + q) * 3] = xs[q];
+        posArr[(v + q) * 3 + 2] = zs[q];
+      }
+      idxArr.set([v, v + 3, v + 1, v + 1, v + 3, v + 2], c * 6);
+    }
+  }
+
+  if (terrainMesh) {
+    scene.remove(terrainMesh);
+    terrainGeo.dispose();
+  }
+  terrainGeo = new THREE.BufferGeometry();
+  terrainGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  terrainGeo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+  terrainGeo.setIndex(new THREE.BufferAttribute(idxArr, 1));
+  terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+  terrainMesh.castShadow = true;
+  terrainMesh.receiveShadow = true;
+  scene.add(terrainMesh);
+
+  baseMesh.scale.set(N, N, 1);
+
+  const shadowExtent = WORLD_HALF + 8;
+  sun.shadow.camera.left = -shadowExtent;
+  sun.shadow.camera.right = shadowExtent;
+  sun.shadow.camera.top = shadowExtent;
+  sun.shadow.camera.bottom = -shadowExtent;
+  sun.shadow.camera.updateProjectionMatrix();
+
+  bx = clamp(bx, -WORLD_HALF, WORLD_HALF);
+  bz = clamp(bz, -WORLD_HALF, WORLD_HALF);
+
+  computeTargets();
+  if (instant) {
+    disp.set(heights);
+    fcur.set(fvals);
+  }
+  updateTerrain();
+}
+
+// Valeur de la fonction au coin : moyenne des 4 cases voisines, pour des teintes continues
+function cornerF(k, m) {
+  let s = 0, c = 0;
+  for (const di of [-1, 0]) for (const dj of [-1, 0]) {
+    const i = k + di, j = m + dj;
+    if (i >= 0 && j >= 0 && i < N && j < N) { s += fcur[idx(i, j)]; c++; }
+  }
+  return c ? s / c : 0;
+}
+
+// Pente au coin, calculée sur les coins voisins : pas de saut de teinte d'une case à l'autre
+function cornerSlope(k, m, invExag) {
+  const kl = Math.max(k - 1, 0), kr = Math.min(k + 1, NC - 1);
+  const ml = Math.max(m - 1, 0), mr = Math.min(m + 1, NC - 1);
+  const dx = (corner[cidx(kr, m)] - corner[cidx(kl, m)]) * 0.5 * invExag;
+  const dz = (corner[cidx(k, mr)] - corner[cidx(k, ml)]) * 0.5 * invExag;
+  return Math.hypot(dx, dz);
+}
+
+function updateTerrain() {
+  computeCorners();
+  const invExag = 1 / Math.max(params.exag, 0.001);
+  slopeMax = 0.05;
+  for (let m = 0; m < NC; m++) {
+    for (let k = 0; k < NC; k++) {
+      const s = cornerSlope(k, m, invExag);
+      if (s > slopeMax) slopeMax = s;
+    }
+  }
+  altMin = Infinity; altMax = -Infinity;
+  for (let q = 0; q < corner.length; q++) {
+    const h = corner[q] * invExag;
+    if (h < altMin) altMin = h;
+    if (h > altMax) altMax = h;
+  }
+  // Une seule couleur par coin partagé entre les cellules.
+  for (let m = 0; m < NC; m++) {
+    for (let k = 0; k < NC; k++) {
+      const n = cidx(k, m);
+      terrainColor(corner[n] * invExag, cornerF(k, m), cornerSlope(k, m, invExag), tmpColor);
+      tmpColor.toArray(cornerColors, n * 3);
+    }
+  }
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const c = idx(i, j), v = c * 4;
+      const y0 = corner[cidx(i, j)];
+      const y1 = corner[cidx(i + 1, j)];
+      const y2 = corner[cidx(i + 1, j + 1)];
+      const y3 = corner[cidx(i, j + 1)];
+      const ys = [y0, y1, y2, y3];
+      for (let q = 0; q < 4; q++) {
+        // Couleur calculée au coin : deux cases qui partagent un coin ont la même teinte
+        const ck = i + (q === 1 || q === 2 ? 1 : 0), cm = j + (q >= 2 ? 1 : 0);
+        posArr[(v + q) * 3 + 1] = ys[q];
+        const colorIndex = cidx(ck, cm) * 3, dest = (v + q) * 3;
+        colArr[dest] = cornerColors[colorIndex];
+        colArr[dest + 1] = cornerColors[colorIndex + 1];
+        colArr[dest + 2] = cornerColors[colorIndex + 2];
+      }
+    }
+  }
+  terrainGeo.attributes.position.needsUpdate = true;
+  terrainGeo.attributes.color.needsUpdate = true;
+  pathDirty = true;
+  terrainGeo.computeVertexNormals();
+}
+
+// ---------- Drapeaux à ramasser ----------
+const flagGroup = new THREE.Group();
+scene.add(flagGroup);
+const flagMat = new THREE.MeshStandardMaterial({ color: 0xff4d6d, emissive: 0xff4d6d, emissiveIntensity: 0.9, roughness: 0.5, side: THREE.DoubleSide });
+const poleMat = new THREE.MeshStandardMaterial({ color: 0xe8e9f0, roughness: 0.4, metalness: 0.3 });
+let flags = [];
+let flagsGot = 0;
+
+function buildFlags() {
+  flagGroup.clear();
+  flags = [];
+  flagsGot = 0;
+  for (const [fx, fz] of FLAG_SPOTS) {
+    const g = new THREE.Group();
+    g.scale.setScalar(2);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.2, 8), poleMat);
+    pole.position.y = 1.6;
+    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.0), flagMat);
+    cloth.position.set(0.8, 2.7, 0);
+    const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.12, 28), new THREE.MeshStandardMaterial({ color: 0x0a0d0a, roughness: 1 }));
+    hole.position.y = -0.04;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.05, 40), new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.03;
+    g.add(hole, ring, pole, cloth);
+    flagGroup.add(g);
+    flags.push({ x: fx * WORLD_HALF, z: fz * WORLD_HALF, got: false, group: g });
+  }
+}
+
+// Suit le relief et ramasse les drapeaux touchés par la bille. Renvoie true quand tous sont pris.
+function updateFlags() {
+  for (const f of flags) {
+    f.group.position.set(f.x, groundAt(f.x, f.z), f.z);
+    f.group.visible = !f.got;
+    if (!f.got && Math.hypot(bx - f.x, bz - f.z) < RAD + FLAG_RADIUS) {
+      f.got = true;
+      flagsGot++;
+    }
+  }
+  return flags.length > 0 && flagsGot === flags.length;
+}
+
+// ---------- Chemin vers le drapeau ----------
+// Distance pondérée depuis le drapeau (Dijkstra) : la pente pèse sur le coût, donc le chemin suit le relief
+const PATH_SLOPE = 4;
+const PATH_MAX = 4000;
+const PATH_NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+  [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+const pathDist = new Float32Array(N * N);
+let pathDirty = true, pathVersion = 0, pathKey = '';
+const pathPos = new Float32Array(PATH_MAX * 3);
+const pathGeo = new THREE.BufferGeometry();
+pathGeo.setAttribute('position', new THREE.BufferAttribute(pathPos, 3));
+pathGeo.setDrawRange(0, 0);
+const pathLine = new THREE.Line(pathGeo, new THREE.LineBasicMaterial({ color: 0xfde047 }));
+scene.add(pathLine);
+
+function computePathField() {
+  const f = flags[0];
+  pathDist.fill(Infinity);
+  if (!f) return;
+  const tx = clamp(Math.round(f.x + WORLD_HALF), 0, N - 1), tz = clamp(Math.round(f.z + WORLD_HALF), 0, N - 1);
+  const start = idx(tx, tz);
+  const hk = [], hv = [];
+  const push = (d, k) => {
+    hk.push(d); hv.push(k);
+    let i = hk.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (hk[p] <= hk[i]) break;
+      let t = hk[p]; hk[p] = hk[i]; hk[i] = t;
+      t = hv[p]; hv[p] = hv[i]; hv[i] = t;
+      i = p;
+    }
+  };
+  const pop = () => {
+    const top = hv[0];
+    const lastD = hk.pop(), lastK = hv.pop();
+    if (hk.length) {
+      hk[0] = lastD; hv[0] = lastK;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1;
+        let m = i;
+        if (l < hk.length && hk[l] < hk[m]) m = l;
+        if (r < hk.length && hk[r] < hk[m]) m = r;
+        if (m === i) break;
+        let t = hk[m]; hk[m] = hk[i]; hk[i] = t;
+        t = hv[m]; hv[m] = hv[i]; hv[i] = t;
+        i = m;
+      }
+    }
+    return top;
+  };
+  pathDist[start] = 0;
+  push(0, start);
+  while (hk.length) {
+    const d = hk[0];
+    const k = pop();
+    if (d > pathDist[k]) continue;
+    const i = k % N, j = (k - i) / N;
+    for (const [di, dj, w] of PATH_NB) {
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
+      const nk = idx(ni, nj);
+      const nd = d + w * (1 + PATH_SLOPE * Math.abs(disp[nk] - disp[k]));
+      if (nd < pathDist[nk]) { pathDist[nk] = nd; push(nd, nk); }
+    }
+  }
+  pathVersion++;
+}
+
+// Trace le chemin depuis la bille en descendant le champ de distance
+function updatePathLine() {
+  const i0 = clamp(Math.round(bx + WORLD_HALF), 0, N - 1), j0 = clamp(Math.round(bz + WORLD_HALF), 0, N - 1);
+  const key = i0 + ',' + j0 + ',' + pathVersion;
+  if (key === pathKey) return;
+  pathKey = key;
+  let x = bx, z = bz, i = i0, j = j0, n = 0;
+  const put = () => {
+    pathPos[n * 3] = x;
+    pathPos[n * 3 + 1] = groundAt(x, z) + 0.4;
+    pathPos[n * 3 + 2] = z;
+    n++;
+  };
+  put();
+  for (let step = 0; step < PATH_MAX - 2; step++) {
+    const k = idx(i, j);
+    if (pathDist[k] === 0 || !isFinite(pathDist[k])) break;
+    let best = k, bestD = pathDist[k];
+    for (const [di, dj] of PATH_NB) {
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
+      const nk = idx(ni, nj);
+      if (pathDist[nk] < bestD) { bestD = pathDist[nk]; best = nk; }
+    }
+    if (best === k) break;
+    i = best % N; j = (best - i) / N;
+    x = worldOf(i); z = worldOf(j);
+    put();
+  }
+  const f = flags[0];
+  if (f && !f.got && n < PATH_MAX) { x = f.x; z = f.z; put(); }
+  pathGeo.setDrawRange(0, n);
+  pathGeo.attributes.position.needsUpdate = true;
+}
+
+// ---------- Caméra orbitale ----------
+const orbit = { theta: 0.6, phi: 0.95, phiCur: 0.95, r: 16, tr: 16 };
+const focus = new THREE.Vector3();
+const canvas = renderer.domElement;
+canvas.style.touchAction = 'none';
+const pointers = new Map();
+let lastPinch = 0;
+
+canvas.addEventListener('pointerdown', e => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  const prev = pointers.get(e.pointerId);
+  if (!prev) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1) {
+    orbit.theta -= (e.clientX - prev.x) * 0.008;
+    if (!overview) {
+      orbit.phi = clamp(orbit.phi - (e.clientY - prev.y) * 0.008, 0.15, 1.45);
+      orbit.phiCur = orbit.phi;
+    }
+  } else if (pointers.size === 2) {
+    const [p1, p2] = [...pointers.values()];
+    const d = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+    if (lastPinch > 0 && d > 0) orbit.tr = clamp(orbit.tr * (lastPinch / d), 4, 180);
+    lastPinch = d;
+  }
+});
+const endPointer = e => {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) lastPinch = 0;
+};
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  orbit.tr = clamp(orbit.tr * (e.deltaY > 0 ? 1.1 : 0.9), 4, 180);
+}, { passive: false });
+
+// ---------- Interface ----------
+const ui = {
+  coups: document.getElementById('coups'),
+  temps: document.getElementById('temps'),
+  etat: document.getElementById('etat'),
+  msg: document.getElementById('msg'),
+  formula: document.getElementById('formula'),
+  fractal: document.getElementById('fractal'),
+  colormap: document.getElementById('colormap'),
+  res: document.getElementById('res'),
+  vres: document.getElementById('vres'),
+  exag: document.getElementById('exag'),
+  vexag: document.getElementById('vexag'),
+  renderPanel: document.getElementById('render-panel'),
+  renderToggle: document.getElementById('render-toggle'),
+  accelBtn: document.getElementById('accel'),
+  pad: document.getElementById('pad2d'),
+  padCenter: document.getElementById('pad-center'),
+  gpsBtn: document.getElementById('gps-btn'),
+  gpsStatus: document.getElementById('gps-status'),
+};
+const pctx = ui.pad.getContext('2d');
+let draggingPad = false;
+
+function setGpsStatus(text) {
+  gpsState.status = text;
+  ui.gpsStatus.textContent = text;
+  ui.gpsBtn.classList.toggle('active', gpsState.tracking);
+}
+
+function applyCoordsFromGps(pos, countMove) {
+  const { latitude, longitude } = pos.coords;
+  gpsState.lastCoords = { latitude, longitude };
+  const mapped = gpsToComplex(latitude, longitude);
+  params.a = mapped.a;
+  params.b = mapped.b;
+  applyParams();
+  if (countMove && !won) {
+    coups++;
+    refreshStatus();
+  }
+  const suffix = gpsState.tracking ? ' (suivi)' : '';
+  setGpsStatus(`GPS ${latitude.toFixed(2)}, ${longitude.toFixed(2)} → (${mapped.a.toFixed(2)}, ${mapped.b.toFixed(2)})${suffix}`);
+}
+
+function toggleGps() {
+  if (!('geolocation' in navigator)) {
+    setGpsStatus('GPS : indisponible');
+    return;
+  }
+  if (gpsState.tracking) {
+    if (gpsState.watchId !== null) navigator.geolocation.clearWatch(gpsState.watchId);
+    gpsState.watchId = null;
+    gpsState.tracking = false;
+    setGpsStatus('GPS : arrêté');
+    return;
+  }
+  setGpsStatus('GPS : acquisition…');
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      applyCoordsFromGps(pos, true);
+      gpsState.tracking = true;
+      ui.gpsBtn.classList.add('active');
+      gpsState.watchId = navigator.geolocation.watchPosition(
+        p => applyCoordsFromGps(p, false),
+        err => setGpsStatus(`GPS : erreur (${err.message || err.code})`),
+        { enableHighAccuracy: false, maximumAge: 10000, timeout: 15000 }
+      );
+    },
+    err => {
+      gpsState.tracking = false;
+      setGpsStatus(`GPS : refusé/erreur (${err.code})`);
+    },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 }
+  );
+}
+
+ui.gpsBtn.addEventListener('click', toggleGps);
+
+function drawPad() {
+  const w = ui.pad.width, h = ui.pad.height;
+  pctx.clearRect(0, 0, w, h);
+
+  pctx.strokeStyle = 'rgba(125,211,252,0.16)';
+  pctx.lineWidth = 1;
+  for (let g = 1; g < 4; g++) {
+    const p = (w / 4) * g;
+    pctx.beginPath(); pctx.moveTo(p, 0); pctx.lineTo(p, h); pctx.stroke();
+    pctx.beginPath(); pctx.moveTo(0, p); pctx.lineTo(w, p); pctx.stroke();
+  }
+
+  pctx.strokeStyle = 'rgba(125,211,252,0.42)';
+  pctx.beginPath();
+  pctx.moveTo(w / 2, 0); pctx.lineTo(w / 2, h);
+  pctx.moveTo(0, h / 2); pctx.lineTo(w, h / 2);
+  pctx.stroke();
+
+  const px = ((params.a + 1.5) / 3) * w;
+  const py = ((1.5 - params.b) / 3) * h;
+
+  pctx.strokeStyle = 'rgba(251,191,36,0.35)';
+  pctx.beginPath();
+  pctx.moveTo(px, 0); pctx.lineTo(px, h);
+  pctx.moveTo(0, py); pctx.lineTo(w, py);
+  pctx.stroke();
+
+  pctx.fillStyle = '#fbbf24';
+  pctx.beginPath();
+  pctx.arc(px, py, 6, 0, Math.PI * 2);
+  pctx.fill();
+}
+
+function setFromPad(e) {
+  const r = ui.pad.getBoundingClientRect();
+  const nx = clamp((e.clientX - r.left) / r.width, 0, 1);
+  const ny = clamp((e.clientY - r.top) / r.height, 0, 1);
+  params.a = +(nx * 3 - 1.5).toFixed(2);
+  params.b = +((1 - ny) * 3 - 1.5).toFixed(2);
+  applyParams(true);
+}
+
+ui.pad.addEventListener('pointerdown', e => {
+  draggingPad = true;
+  ui.pad.setPointerCapture(e.pointerId);
+  setFromPad(e);
+});
+ui.pad.addEventListener('pointermove', e => {
+  if (draggingPad) setFromPad(e);
+});
+const endPad = () => {
+  if (!draggingPad) return;
+  draggingPad = false;
+  if (targetTimer) computeTargets();
+  if (!won) { coups++; refreshStatus(); }
+};
+ui.pad.addEventListener('pointerup', endPad);
+ui.pad.addEventListener('pointercancel', endPad);
+
+ui.padCenter.addEventListener('click', () => {
+  params.a = 0;
+  params.b = 0;
+  applyParams();
+  if (!won) { coups++; refreshStatus(); }
+});
+
+function updateAccelButton() {
+  ui.accelBtn.classList.toggle('active', accelState.enabled);
+  if (!accelState.available) {
+    ui.accelBtn.textContent = 'Accéléromètre : indisponible';
+    ui.accelBtn.disabled = true;
+    return;
+  }
+  ui.accelBtn.textContent = accelState.enabled
+    ? `Accéléromètre : ${accelState.status} (couper)`
+    : 'Activer accéléromètre';
+}
+
+ui.accelBtn.addEventListener('click', () => {
+  if (!accelState.enabled) enableAccelerometer();
+  else disableAccelerometer();
+});
+
+ui.renderToggle.addEventListener('click', () => {
+  const collapsed = ui.renderPanel.classList.toggle('collapsed');
+  ui.renderToggle.setAttribute('aria-expanded', String(!collapsed));
+});
+
+function refreshStatus() {
+  if (fell) {
+    ui.etat.innerHTML = '<span style="color:#f87171">Game over : la bille est tombée du terrain</span>';
+    ui.msg.textContent = 'Game over · R pour recommencer';
+    ui.msg.style.display = 'block';
+    return;
+  }
+  ui.coups.textContent = coups;
+  ui.temps.textContent = temps.toFixed(1);
+  if (won) {
+    ui.etat.innerHTML = '<span class="ok">Arrivé !</span>';
+    ui.msg.textContent = `Dans le trou ! ${coups} coup(s) · ${temps.toFixed(1)} s`;
+    ui.msg.style.display = 'block';
+    return;
+  }
+  const tiltInfo = accelState.enabled ? ` · Inclinaison : ${accelState.status}` : '';
+  ui.etat.textContent = `Drapeaux : ${flagsGot}/${flags.length} · Altitude : ${groundAt(bx, bz).toFixed(2)} · Vitesse : ${Math.hypot(vx, vz).toFixed(2)}${tiltInfo}`;
+}
+
+function applyParams(defer = false) {
+  document.getElementById('va').textContent = params.a.toFixed(2);
+  document.getElementById('vb').textContent = params.b.toFixed(2);
+  document.getElementById('vc').textContent = params.c.toFixed(2);
+  ui.vres.textContent = `${params.res}×${params.res}`;
+  ui.vexag.textContent = `${params.exag.toFixed(2)}×`;
+  ui.formula.innerHTML = FORMULAS[params.type] || FORMULAS.julia;
+  drawPad();
+  setColormap(params.colormap);
+  if (defer) scheduleTargets(); else computeTargets();
+  refreshStatus();
+}
+
+ui.fractal.addEventListener('change', () => {
+  params.type = ui.fractal.value;
+  applyParams();
+  if (!won) coups++;
+  refreshStatus();
+});
+
+ui.colormap.addEventListener('change', () => {
+  params.colormap = ui.colormap.value;
+  setColormap(params.colormap);
+  updateTerrain();
+});
+
+ui.res.addEventListener('input', () => {
+  params.res = parseInt(ui.res.value, 10);
+  ui.vres.textContent = `${params.res}×${params.res}`;
+});
+ui.res.addEventListener('change', () => {
+  params.res = parseInt(ui.res.value, 10);
+  rebuildGrid(params.res, false);
+  buildFlags();
+  if (!won) coups++;
+  refreshStatus();
+});
+
+ui.exag.addEventListener('input', () => {
+  params.exag = parseFloat(ui.exag.value);
+  ui.vexag.textContent = `${params.exag.toFixed(2)}×`;
+  scheduleTargets();
+  refreshStatus();
+});
+ui.exag.addEventListener('change', () => {
+  params.exag = parseFloat(ui.exag.value);
+  computeTargets();
+  if (!won) coups++;
+  refreshStatus();
+});
+
+document.getElementById('normalize').addEventListener('change', e => {
+  normalizeAlt = e.target.checked;
+  updateTerrain();
+});
+
+const iterEl = document.getElementById('iter');
+iterEl.addEventListener('input', () => {
+  MAX_IT = parseInt(iterEl.value, 10);
+  document.getElementById('vit').textContent = MAX_IT;
+  scheduleTargets();
+  refreshStatus();
+});
+iterEl.addEventListener('change', () => { if (!won) { coups++; refreshStatus(); } });
+
+const slopeEl = document.getElementById('d');
+slopeEl.addEventListener('input', () => {
+  slopeDist = parseFloat(slopeEl.value);
+  document.getElementById('vd').textContent = slopeDist;
+  scheduleTargets();
+  refreshStatus();
+});
+
+const powerEl = document.getElementById('c');
+powerEl.addEventListener('input', () => { params.c = parseFloat(powerEl.value); applyParams(true); });
+powerEl.addEventListener('change', () => { if (!won) { coups++; refreshStatus(); } });
+
+function resetGame() {
+  // Rejouer conserve la fractale et tous les réglages du parcours.
+  bx = 0; bz = 0;
+  vx = 0; vz = 0;
+  fell = false; fallY = 0; fallV = 0;
+  accelState.calibrated = false;
+  coups = 0; temps = 0; won = false;
+  ui.msg.style.display = 'none';
+  setColormap(params.colormap);
+  rebuildGrid(params.res, true);
+  buildFlags();
+  bx = worldOf(START[0]); bz = worldOf(START[1]);
+  applyParams();
+}
+
+document.getElementById('reset').addEventListener('click', resetGame);
+document.getElementById('over').addEventListener('click', () => { overview = !overview; });
+window.addEventListener('keydown', e => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (k === 'm') overview = !overview;
+  if (k === 'r') resetGame();
+});
+
+document.getElementById('intro-close').addEventListener('click', () => {
+  document.getElementById('intro').style.display = 'none';
+});
+
+const viewer = document.getElementById('viewer');
+function resizeView() {
+  const w = viewer.clientWidth, h = viewer.clientHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+new ResizeObserver(resizeView).observe(viewer);
+window.addEventListener('resize', resizeView);
+resizeView();
+
+if (accelState.available && typeof DeviceMotionEvent.requestPermission !== 'function') {
+  enableAccelerometer();
+} else {
+  updateAccelButton();
+}
+
+// ---------- Boucle ----------
+let frame = 0;
+let lastTerrainUpdate = performance.now(), lastShadowUpdate = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  frame++;
+
+  const goalX = worldOf(GOAL[0]), goalZ = worldOf(GOAL[1]);
+  const now = performance.now();
+  const terrainElapsed = (now - lastTerrainUpdate) / 1000;
+  let moved = false;
+  if (terrainElapsed >= 1 / 30) {
+    moved = stepVoxels(terrainElapsed);
+    lastTerrainUpdate = now;
+  }
+  if (moved) updateTerrain();
+  if (moved || ((Math.abs(vx) + Math.abs(vz) > 0.01 || fell) && now - lastShadowUpdate > 33)) {
+    renderer.shadowMap.needsUpdate = true;
+    lastShadowUpdate = now;
+  }
+
+  if (!won && !fell) {
+    stepBall();
+    temps += DT;
+    if (updateFlags()) {
+      won = true;
+      refreshStatus();
+    }
+  }
+  pathLine.visible = false;   // trait bille-drapeau désactivé : pas de calcul de chemin
+  if (frame % 10 === 0) refreshStatus();
+
+  if (fell) {
+    fallV -= 60 * DT;
+    fallY += fallV * DT;
+    ballMesh.position.set(bx, fallY, bz);
+  } else {
+    ballMesh.position.set(bx, groundAt(bx, bz) + RAD, bz);
+  }
+  goalMesh.visible = false;
+  goalMesh.rotation.y += 0.02;
+
+  const ctr = overview ? new THREE.Vector3(0, 0, 0) : ballMesh.position;
+  const wantR = overview ? Math.max(120, N * 0.85) : orbit.tr;
+  const wantPhi = overview ? 0.05 : orbit.phi;
+  orbit.r += (wantR - orbit.r) * 0.1;
+  orbit.phiCur += (wantPhi - orbit.phiCur) * 0.1;
+  if (overview) focus.lerp(ctr, 0.2); else focus.copy(ctr);
+  const sp = Math.sin(orbit.phiCur), cp = Math.cos(orbit.phiCur);
+  camera.position.set(
+    focus.x + orbit.r * sp * Math.sin(orbit.theta),
+    focus.y + orbit.r * cp,
+    focus.z + orbit.r * sp * Math.cos(orbit.theta)
+  );
+  camera.lookAt(focus.x, focus.y, focus.z);
+
+  skyMesh.position.copy(camera.position);
+
+  renderer.render(scene, camera);
+}
+
+resetGame();
+animate();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>

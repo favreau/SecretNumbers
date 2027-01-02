@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#161735"/><stop offset="1" stop-color="#4f7292"/></linearGradient>
+    <linearGradient id="land" x2=".8" y2="1"><stop stop-color="#9fe7a4"/><stop offset=".5" stop-color="#3fa77b"/><stop offset="1" stop-color="#176459"/></linearGradient>
+  </defs>
+  <rect width="320" height="180" fill="url(#sky)"/>
+  <path d="M10 112L69 69 101 81 140 42 184 69 211 59 305 105 204 164 93 164Z" fill="url(#land)" stroke="#82ddbc" stroke-width="2"/>
+  <g fill="none" stroke="#174c54" stroke-opacity=".5" stroke-width="1.5">
+    <path d="M31 112L150 151 272 91M52 96L175 135 245 78M81 79L191 118 218 63M104 79L211 102M38 129L172 69M67 143L197 67M101 157L230 74M147 163L265 85"/>
+  </g>
+  <path d="M147 112V55l29 9-29 12" fill="#fbbf24" stroke="#fff1cb" stroke-width="2"/>
+  <ellipse cx="147" cy="112" rx="7" ry="3" fill="#102c35"/>
+  <circle cx="94" cy="126" r="8" fill="#fff" stroke="#c6e7ff" stroke-width="2"/>
+</svg>
